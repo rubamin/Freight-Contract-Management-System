@@ -23,6 +23,8 @@ import {
   FileDownload,
   Refresh,
   Visibility,
+  RefreshRounded,
+  FileDownloadOutlined,
 } from "@mui/icons-material";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
@@ -34,7 +36,6 @@ import LoadingOverlay from "../../components/common/LoadingOverlay";
 import AppSnackbar from "../../components/common/AppSnackbar";
 import FilterPanel from "../../components/common/FilterPanel";
 import CustomDataGrid from "../../components/common/CustomDataGrid";
-import TableToolbar from "../../components/common/TableToolbar";
 import useDebounce from "../../hooks/useDebounce";
 import usePermissions from "../../hooks/usePermissions";
 
@@ -370,6 +371,20 @@ const ContractList = () => {
         buttonText="Create Contract"
         buttonIcon={<Add />}
         onButtonClick={() => navigate("/contracts/add")}
+        actions={
+          <>
+            <Tooltip title="Refresh">
+              <IconButton onClick={loadContracts} aria-label="Refresh contracts" sx={{ border: "1px solid", borderColor: "divider" }}>
+                <RefreshRounded />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title="Export">
+              <IconButton onClick={handleExport} aria-label="Export contracts" sx={{ border: "1px solid", borderColor: "divider" }}>
+                <FileDownloadOutlined />
+              </IconButton>
+            </Tooltip>
+          </>
+        }
       />
 
       {/* Reusable Search & Filter Panel */}
@@ -465,14 +480,6 @@ const ContractList = () => {
           </Box>
         </FilterPanel>
       </Paper>
-
-      {/* Table Toolbar Component */}
-      <TableToolbar
-        title="Contract List"
-        totalRecords={totalRecords}
-        onRefresh={loadContracts}
-        onExport={handleExport}
-      />
 
       {/* Reusable Custom Data Grid Component */}
       <Paper sx={{ width: "100%", overflowX: "auto" }}>

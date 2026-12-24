@@ -8,6 +8,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
   TableRow,
   TextField,
@@ -71,7 +72,8 @@ const VendorGSTTable = ({ gstNumbers, setGSTNumbers }) => {
       </Box>
 
       {/* GST Records Dynamic Table */}
-      <Table>
+      <TableContainer sx={{ maxHeight: 420 }}>
+      <Table stickyHeader>
         <TableHead>
           <TableRow>
             <TableCell width={60}>Default</TableCell>
@@ -137,6 +139,7 @@ const VendorGSTTable = ({ gstNumbers, setGSTNumbers }) => {
           ))}
         </TableBody>
       </Table>
+      </TableContainer>
     </Paper>
   );
 };

@@ -1,12 +1,7 @@
 import React from "react";
-import {
-  Box,
-  Paper,
-  Typography,
-  Stack,
-} from "@mui/material";
+import { Box, Paper, Typography, Stack } from "@mui/material";
 import { Outlet } from "react-router-dom";
-import LocalShippingIcon from "@mui/icons-material/LocalShipping";
+import { APP_NAME, COMPANY_NAME, LOGO_URL } from "../constants/branding";
 
 const AuthLayout = () => {
   return (
@@ -14,60 +9,54 @@ const AuthLayout = () => {
       sx={{
         minHeight: "100vh",
         display: "flex",
+        flexDirection: "column",
         justifyContent: "center",
         alignItems: "center",
         overflowY: "auto",
-        background: "linear-gradient(135deg, #1E3A8A 0%, #2563EB 50%, #60A5FA 100%)",
+        bgcolor: "#F4F7FC",
+        // Subtle charcoal band behind the card, echoing the logo colors.
+        backgroundImage: "linear-gradient(180deg, #1E3A8A 0, #2563EB 42vh, #F4F7FC 42vh)",
         p: 2,
       }}
     >
-      {/* Container Card for Authentication Forms */}
       <Paper
         elevation={0}
         sx={{
           width: "100%",
-          maxWidth: 460,
-          borderRadius: 4,
-          p: 5,
-          background: "rgba(255, 255, 255, 0.96)",
-          backdropFilter: "blur(10px)",
-          boxShadow: "0 20px 60px rgba(0, 0, 0, 0.18)",
+          maxWidth: 440,
+          borderRadius: "8px",
+          overflow: "hidden",
+          border: "1px solid #E5E7EB",
+          boxShadow: "0 16px 40px rgba(17, 24, 39, 0.18)",
         }}
       >
-        {/* Brand Header Section */}
-        <Stack
-          spacing={1}
-          sx={{ alignItems: "center", mb: 4 }}
-        >
-          {/* Logo Icon Container */}
-          <Box
-            sx={{
-              width: 70,
-              height: 70,
-              borderRadius: "50%",
-              bgcolor: "#1E3A8A",
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-              color: "#fff",
-            }}
-          >
-            <LocalShippingIcon sx={{ fontSize: 36 }} />
-          </Box>
+        {/* Brand accent strip */}
+        <Box sx={{ height: 4, bgcolor: "secondary.main" }} />
 
-          {/* System Title */}
-          <Typography
-            variant="h4"
-            fontWeight={700}
-            color="primary"
-            sx={{ textAlign: "center" }}
-          >
-            Freight Contract Management System
-          </Typography>
-        </Stack>
+        <Box sx={{ p: { xs: 3, sm: 5 } }}>
+          <Stack spacing={1.5} sx={{ alignItems: "center", mb: 4 }}>
+            <Box
+              component="img"
+              src={LOGO_URL}
+              alt={`${COMPANY_NAME} logo`}
+              sx={{ height: 52, width: "auto", maxWidth: "100%" }}
+            />
+            <Typography
+              variant="subtitle1"
+              sx={{
+                fontWeight: 600,
+                color: "text.secondary",
+                textAlign: "center",
+                letterSpacing: 0.2,
+              }}
+            >
+              {APP_NAME}
+            </Typography>
+          </Stack>
 
-        {/* Render child authentication routes (Login, Forgot / Set password) */}
-        <Outlet />
+          {/* Login, Forgot / Set / Reset password */}
+          <Outlet />
+        </Box>
       </Paper>
     </Box>
   );

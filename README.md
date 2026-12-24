@@ -1,4 +1,4 @@
-# Freight Contract Management System
+# Freight Invoice Management System
 
 A web app for managing freight vendors, contracts and rate matrices, and for
 uploading, auditing and approving transporter invoices against those
@@ -135,9 +135,15 @@ final check):
   requests that an Admin approves.
 - **Dashboard and Reports:** summary cards, charts and Excel report export.
 - **Notifications:** an in-app bell with sound, plus email notices.
-- **Admin tools:** Settings & Hierarchy, and Update Database to clear a
-  module's data (it lists dependent modules and asks you to type `TRUNCATE`
-  to confirm).
+- **Admin tools:** Settings & Hierarchy, and Data Tools (Admin > Data
+  Tools) to back up, clear and restore each module's data (Invoices,
+  Contracts, Vendors, each master, Approval matrix, Users, Notifications,
+  Audit log, Org hierarchy, Email templates ...). Per module: copy to a
+  backup (`zz_bak_<table>` tables), move to backup & clear, delete all,
+  empty one table, restore the backup, and optionally start IDs from 1.
+  Clearing needs the typed word `DELETE`, restoring `RESTORE`; each action
+  runs in one transaction and is written to the audit log. Admin users are
+  never deleted, and Roles / statuses are never cleared.
 
 ## Project layout
 

@@ -6,7 +6,8 @@ import {
   TableHead, 
   TableRow, 
   TableCell, 
-  TableBody 
+  TableBody,
+  TableContainer
 } from "@mui/material";
 
 const DetailTable = ({ title, columns = [], rows = [], renderRow }) => {
@@ -20,7 +21,8 @@ const DetailTable = ({ title, columns = [], rows = [], renderRow }) => {
       )}
 
       {/* Styled Data Table */}
-      <Table>
+      <TableContainer sx={{ maxHeight: 500 }}>
+      <Table stickyHeader>
         <TableHead>
           <TableRow>
             {columns.map((col, index) => (
@@ -42,6 +44,7 @@ const DetailTable = ({ title, columns = [], rows = [], renderRow }) => {
           )}
         </TableBody>
       </Table>
+      </TableContainer>
     </Paper>
   );
 };

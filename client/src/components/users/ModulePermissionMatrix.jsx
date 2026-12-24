@@ -1,5 +1,5 @@
 import React from "react";
-import { Box, Checkbox, Paper, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import { Box, Checkbox, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
 import ModuleIcon from "../common/ModuleIcon";
 import { MODULE_LABELS } from "../../constants/modules";
 import { ACCESS_FLAGS, ACCESS_FLAG_LABELS, applyAccessFlag, applyAccessFlagToMany, getGroupFlagState } from "../../utils/accessMatrix";
@@ -8,8 +8,9 @@ const HEADER_SX = { fontWeight: 700, bgcolor: "#F1F5F9", whiteSpace: "nowrap" };
 
 // View / Add / Edit per module, with a select-all box on every column.
 const ModulePermissionMatrix = ({ moduleKeys, value, onChange }) => (
-  <Paper variant="outlined" sx={{ borderRadius: 2, overflow: "hidden" }}>
-    <Table size="small">
+  <Paper variant="outlined" sx={{ borderRadius: 1.5, overflow: "hidden" }}>
+    <TableContainer sx={{ maxHeight: 520 }}>
+    <Table size="small" stickyHeader>
       <TableHead>
         <TableRow>
           <TableCell sx={HEADER_SX}>Module</TableCell>
@@ -52,6 +53,7 @@ const ModulePermissionMatrix = ({ moduleKeys, value, onChange }) => (
         ))}
       </TableBody>
     </Table>
+    </TableContainer>
   </Paper>
 );
 

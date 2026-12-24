@@ -71,7 +71,7 @@ const ChangeTable = ({ request }) => {
           {changedCount} field(s) changed - highlighted below.
         </Typography>
       )}
-      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2, maxHeight: 360 }}>
+      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 1.5, maxHeight: 360 }}>
         <Table size="small" stickyHeader>
           <TableHead>
             <TableRow>
@@ -103,7 +103,7 @@ const BulkPreview = ({ rows }) => {
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         {list.length} row(s) in the uploaded file{list.length > MAX_BULK_PREVIEW_ROWS ? ` - first ${MAX_BULK_PREVIEW_ROWS} shown` : ""}.
       </Typography>
-      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2, maxHeight: 360 }}>
+      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 1.5, maxHeight: 360 }}>
         <Table size="small" stickyHeader>
           <TableHead>
             <TableRow>
@@ -224,14 +224,14 @@ const MasterRequestDetailDialog = ({ requestId, onClose, onDecided }) => {
             </Box>
 
             {request.ActionRemarks && (
-              <Alert severity={request.Status === MASTER_REQUEST_STATUS.REJECTED ? "error" : "info"} sx={{ borderRadius: 2 }}>
+              <Alert severity={request.Status === MASTER_REQUEST_STATUS.REJECTED ? "error" : "info"} sx={{ borderRadius: 1.5 }}>
                 <strong>Remarks:</strong> {request.ActionRemarks}
               </Alert>
             )}
-            {request.ResultMessage && <Alert severity="success" sx={{ borderRadius: 2 }}>{request.ResultMessage}</Alert>}
+            {request.ResultMessage && <Alert severity="success" sx={{ borderRadius: 1.5 }}>{request.ResultMessage}</Alert>}
 
             {request.hasFile && (
-              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
+              <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 1.5, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
                 <Typography variant="body2"><strong>Attached file:</strong> {request.FileName}</Typography>
                 <Button size="small" startIcon={<Download />} onClick={handleDownload} sx={{ textTransform: "none" }}>Download</Button>
               </Paper>
@@ -268,7 +268,7 @@ const MasterRequestDetailDialog = ({ requestId, onClose, onDecided }) => {
               </>
             )}
 
-            {actionError && <Alert severity="error" sx={{ borderRadius: 2 }}>{actionError}</Alert>}
+            {actionError && <Alert severity="error" sx={{ borderRadius: 1.5 }}>{actionError}</Alert>}
           </Stack>
         )}
       </DialogContent>

@@ -14,7 +14,7 @@ const SkeletonTable = ({
     <Paper
       elevation={0}
       sx={{
-        borderRadius: 3,
+        borderRadius: 1.5,
         border: "1px solid",
         borderColor: "divider",
         overflow: "hidden",

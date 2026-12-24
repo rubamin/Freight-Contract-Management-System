@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { Box } from "@mui/material";
 import { DataGrid } from "@mui/x-data-grid";
 
 // Table column order standard (task item 8): every list table in the app
@@ -43,11 +44,11 @@ const CustomDataGrid = ({
   }, [columns, rows, page, pageSize]);
 
   return (
+    <Box sx={{ display: "flex", flexDirection: "column", width: "100%", minHeight: 300, maxHeight: "calc(100vh - 260px)" }}>
     <DataGrid
       rows={rows}
       columns={orderedColumns}
       getRowId={getRowId}
-      autoHeight
       loading={loading}
       disableRowSelectionOnClick
       paginationMode="server"
@@ -63,16 +64,16 @@ const CustomDataGrid = ({
         width: "100%",
         background: "#fff",
         "& .MuiDataGrid-columnHeaders": {
-          background: "#F8FAFC",
+          background: "#F3F4F6",
           fontWeight: 700,
           borderBottom: "1px solid #E5E7EB",
         },
         "& .MuiDataGrid-columnHeaderTitle": {
           fontWeight: 700,
-          fontSize: "15px",
+          fontSize: "13px",
         },
         "& .MuiDataGrid-row": {
-          minHeight: "58px !important",
+          minHeight: "52px !important",
         },
         "& .MuiDataGrid-cell": {
           display: "flex",
@@ -88,6 +89,7 @@ const CustomDataGrid = ({
         ...sx,
       }}
     />
+    </Box>
   );
 };
 

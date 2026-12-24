@@ -32,7 +32,7 @@ const AppSnackbar = ({
         sx={{
           minWidth: { xs: "auto", sm: 360 },
           maxWidth: { xs: "calc(100vw - 32px)", sm: 480 },
-          borderRadius: 3,
+          borderRadius: 1.5,
           fontWeight: 500,
           alignItems: "center",
           boxShadow: "0 10px 30px rgba(0,0,0,.18)",

@@ -1,5 +1,7 @@
 import api from "./api";
 import { UPLOAD_TIMEOUT_MS } from "../constants/addInvoice";
+import { SERVER_ORIGIN } from "../constants/appConfig";
+import { getStoredToken } from "../utils/storage";
 
 const DRAFTS_PATH = "/invoices/drafts";
 
@@ -24,6 +26,36 @@ export const saveInvoiceDraft = async ({ draftId = null, draft, files }) => {
     ? await api.put(`${DRAFTS_PATH}/${draftId}`, body, multipartConfig)
     : await api.post(DRAFTS_PATH, body, multipartConfig);
   return response.data?.data;
+};
+
+// Browsers send a keepalive request after the page is gone only while its
+// body stays under 64 KB.
+export const KEEPALIVE_BODY_LIMIT = 60 * 1024;
+
+const draftUrl = (draftId) => `${SERVER_ORIGIN}/api${DRAFTS_PATH}${draftId ? `/${draftId}` : ""}`;
+
+/**
+ * JSON-only save (no file uploads; draft.retainFileKeys keeps the files
+ * already stored). With keepalive it is the save sent while the tab or
+ * window closes or the page is hidden: fetch keeps it going after the page
+ * is gone. Errors carry error.response = { status, data } like axios.
+ */
+export const saveInvoiceDraftJson = async ({ draftId = null, draft, keepalive = false }) => {
+  const body = JSON.stringify({ draft });
+  const token = getStoredToken();
+  const response = await fetch(draftUrl(draftId), {
+    method: draftId ? "PUT" : "POST",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body,
+    keepalive: keepalive && new TextEncoder().encode(body).length <= KEEPALIVE_BODY_LIMIT,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(data?.message || `Draft save failed (${response.status}).`);
+    error.response = { status: response.status, data };
+    throw error;
+  }
+  return data?.data;
 };
 
 export const deleteInvoiceDraft = (draftId) => api.delete(`${DRAFTS_PATH}/${draftId}`);

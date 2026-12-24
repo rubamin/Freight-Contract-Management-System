@@ -184,7 +184,7 @@ const ViewContract = () => {
       </Box>
 
       {/* Main Structural Specifications Details */}
-      <Card sx={{ mb: 3, boxShadow: 2, borderRadius: 3 }}>
+      <Card sx={{ mb: 3, boxShadow: 2, borderRadius: 1.5 }}>
         <CardContent>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
             <Description color="primary" />
@@ -264,7 +264,7 @@ const ViewContract = () => {
 
       {/* FTL Inbound / PTL Outbound / Part Load rates and charges */}
       {!isFtlOutbound && (
-        <Card sx={{ mb: 3, boxShadow: 2, borderRadius: 3 }}>
+        <Card sx={{ mb: 3, boxShadow: 2, borderRadius: 1.5 }}>
           <CardContent>
             <Typography variant="h6" fontWeight={600} sx={{ mb: 2 }}>
               Contract Rate Matrix Preview
@@ -276,7 +276,7 @@ const ViewContract = () => {
 
       {/* Contract Rate Matrix Sheets Preview Section */}
       {isFtlOutbound && (
-      <Card sx={{ mb: 3, boxShadow: 2, borderRadius: 3 }}>
+      <Card sx={{ mb: 3, boxShadow: 2, borderRadius: 1.5 }}>
         <CardContent>
           <Typography variant="h6" fontWeight={600} sx={{ mb: 2 }}>
             Contract Rate Matrix Preview
@@ -318,7 +318,7 @@ const ViewContract = () => {
                   overflowY: "hidden",
                   display: "block",
                   "&::-webkit-scrollbar": { height: 8 },
-                  "&::-webkit-scrollbar-thumb": { backgroundColor: "#bdbdbd", borderRadius: 4 }
+                  "&::-webkit-scrollbar-thumb": { backgroundColor: "#bdbdbd", borderRadius: 1.5 }
                 }}
               >
                 <TableContainer component={Paper} sx={{ border: "1px solid #e0e0e0", maxHeight: 500, boxShadow: "none" }}>

@@ -6,6 +6,8 @@ const sendError = (res, error, fallbackMessage) => {
   return res.status(error.statusCode || 500).json({
     success: false,
     message: error.statusCode ? error.message : fallbackMessage,
+    // e.g. who changed a shared draft, on a 409 conflict.
+    ...(error.statusCode && error.data ? { data: error.data } : {}),
   });
 };
 

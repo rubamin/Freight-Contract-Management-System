@@ -236,7 +236,7 @@ const AddContract = () => {
   return (
     <LocalizationProvider dateAdapter={AdapterDayjs}>
       <Box p={3}>
-        <Paper sx={{ p: 4, borderRadius: 3, boxShadow: "0px 4px 20px rgba(0, 0, 0, 0.05)" }}>
+        <Paper sx={{ p: { xs: 2, md: 3 }, borderRadius: 1.5 }}>
           <PageHeader
             title={isViewMode ? "View Contract" : isEditMode ? "Edit Contract" : "Create Contract"}
             breadcrumbs={[

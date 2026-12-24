@@ -7,12 +7,7 @@ export const NOTIFICATION_LAST_SEEN_STORAGE_KEY = "notificationsLastSeenAt";
 export const MAX_DESKTOP_ALERTS_PER_POLL = 3;
 export const DESKTOP_NOTIFICATION_ICON_URL = "/favicon.svg";
 
-export const NOTIFICATION_SCOPE = {
-  MINE: "mine",
-  ALL: "all",
-};
-
-export const DEFAULT_NOTIFICATION_TITLE = "Freight Contract";
+export const DEFAULT_NOTIFICATION_TITLE = "Freight Invoice";
 
 // Desktop alert titles per backend NOTIFICATION_TYPE_* value.
 export const NOTIFICATION_TITLES = {

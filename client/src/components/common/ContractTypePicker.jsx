@@ -18,7 +18,7 @@ const ContractTypePicker = ({ title, subtitle, onSelect, options = CONTRACT_TYPE
     )}
     <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
       {options.map((option) => (
-        <Card key={option.value} variant="outlined" sx={{ borderRadius: 2, "&:hover": { borderColor: "primary.main" } }}>
+        <Card key={option.value} variant="outlined" sx={{ borderRadius: 1.5, "&:hover": { borderColor: "primary.main" } }}>
           <CardActionArea onClick={() => onSelect(option.value)} sx={{ height: "100%" }}>
             <CardContent>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>

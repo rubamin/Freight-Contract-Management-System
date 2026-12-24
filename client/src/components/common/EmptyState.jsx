@@ -20,7 +20,7 @@ const EmptyState = ({
     <Box
       sx={{
         p: 6,
-        borderRadius: 3,
+        borderRadius: 1.5,
         border: "1px dashed",
         borderColor: "divider",
         bgcolor: "#FFFFFF",

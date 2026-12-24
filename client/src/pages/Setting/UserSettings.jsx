@@ -24,6 +24,7 @@ import {
     ToggleButton,
 } from '@mui/material';
 import SaveIcon from '@mui/icons-material/Save';
+import PageHeader from '../../components/common/PageHeader';
 import * as userService from '../../services/userService';
 import * as accessRequestService from '../../services/accessRequestService';
 import api from '../../services/api';
@@ -191,18 +192,22 @@ export default function UserSettings() {
 
     if (loading) {
         return (
-            <Box sx={{ maxWidth: 700, mx: 'auto' }}>
+            <Box sx={{ maxWidth: 900, mx: 'auto' }}>
                 <Typography>Loading your settings...</Typography>
             </Box>
         );
     }
 
     return (
-        <Box sx={{ maxWidth: 700, mx: 'auto' }}>
-            <Typography variant="h5" sx={{ fontWeight: 700, mb: 3 }}>My Settings</Typography>
+        <Box sx={{ maxWidth: 900, mx: 'auto' }}>
+            <PageHeader
+                title="My Settings"
+                subtitle="Notification and access preferences"
+                breadcrumbs={[{ label: 'My Settings' }]}
+            />
 
             <Card sx={{ mb: 3 }}>
-                <CardContent sx={{ p: 4 }}>
+                <CardContent sx={{ p: { xs: 2, md: 3 } }}>
                     <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>Notifications</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                         Choose how you'd like to be notified about invoice audit alerts.
@@ -231,7 +236,7 @@ export default function UserSettings() {
             </Card>
 
             <Card sx={{ mb: 3 }}>
-                <CardContent sx={{ p: 4 }}>
+                <CardContent sx={{ p: { xs: 2, md: 3 } }}>
                     <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>Default Plant / Location</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                         Check every plant you work with. Only plants your admin has granted you

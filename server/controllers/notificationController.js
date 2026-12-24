@@ -1,5 +1,4 @@
 const notificationService = require("../services/notification.service");
-const { isAdminRole } = require("../constants/roles");
 
 const sendError = (res, error, fallbackMessage) =>
   res.status(500).json({
@@ -9,16 +8,8 @@ const sendError = (res, error, fallbackMessage) =>
 
 const getRecentNotifications = async (req, res) => {
   try {
-    const notifications = await notificationService.getNotificationsForUser({
-      user: req.user,
-      scope: req.query.scope,
-    });
-
-    return res.status(200).json({
-      success: true,
-      isAdmin: isAdminRole(req.user.RoleName),
-      data: notifications,
-    });
+    const notifications = await notificationService.getNotificationsForUser({ user: req.user });
+    return res.status(200).json({ success: true, data: notifications });
   } catch (error) {
     return sendError(res, error, "Failed to load notifications.");
   }

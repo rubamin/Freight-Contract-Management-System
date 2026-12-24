@@ -325,10 +325,15 @@ const notifyApprovers = async (request, requester, approverIds) => {
     userIds: approverIds,
   });
   await sendMasterRequestMail({
+    templateKey: "master_approval_required",
     userIds: approverIds,
-    subject: `Approval required: ${MASTER_ACTION_LABELS[request.ActionType]} ${getMasterLabel(request.ModuleKey)}`,
-    heading: "Master change waiting for your approval",
-    intro: `<strong>${displayName(requester)}</strong> sent the change below for your approval. It is saved only after it is approved.`,
+    vars: {
+      requestId: request.RequestID,
+      masterName: getMasterLabel(request.ModuleKey),
+      action: MASTER_ACTION_LABELS[request.ActionType],
+      recordLabel: request.RecordLabel || "-",
+      requestedBy: displayName(requester),
+    },
     rows: [
       ["Request #", request.RequestID],
       ["Master", getMasterLabel(request.ModuleKey)],
@@ -587,10 +592,16 @@ const notifyRequester = async (request, user, decision, remarks) => {
     userIds: [request.RequestedBy],
   });
   await sendMasterRequestMail({
+    templateKey: isApproved ? "master_request_approved" : "master_request_rejected",
     userIds: [request.RequestedBy],
-    subject: `Your master change was ${isApproved ? "approved" : "rejected"}`,
-    heading: `Master change ${isApproved ? "approved" : "rejected"}`,
-    intro: `<strong>${displayName(user)}</strong> ${isApproved ? "approved your change. It is now saved." : "rejected your change. Nothing was saved."}`,
+    vars: {
+      requestId: request.RequestID,
+      masterName: getMasterLabel(request.ModuleKey),
+      action: MASTER_ACTION_LABELS[request.ActionType],
+      recordLabel: request.RecordLabel || "-",
+      actorName: displayName(user),
+      remarks: remarks || "",
+    },
     rows: [
       ["Request #", request.RequestID],
       ["Master", getMasterLabel(request.ModuleKey)],

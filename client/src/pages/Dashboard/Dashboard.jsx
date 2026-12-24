@@ -1,52 +1,46 @@
 import React, { useEffect, useState } from 'react';
-import { Box, FormControl, Select, MenuItem, InputLabel } from '@mui/material';
+import { Box } from '@mui/material';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
-import PeopleOutlinedIcon from '@mui/icons-material/PeopleOutlined';
-import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import CurrencyRupeeIcon from '@mui/icons-material/CurrencyRupee';
+import PendingActionsIcon from '@mui/icons-material/PendingActions';
+import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutlineOutlined';
-import PersonIcon from '@mui/icons-material/Person';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 
 import PageHeader from '../../components/common/PageHeader';
-import PageCard from '../../components/common/PageCard';
 import StatCard from '../../components/common/StatCard';
 import LoadingOverlay from '../../components/common/LoadingOverlay';
 import AppSnackbar from '../../components/common/AppSnackbar';
 import DashboardFilters from '../../components/dashboard/DashboardFilters';
 import MonthlyTrendChart from '../../components/dashboard/MonthlyTrendChart';
-import VendorBarChart from '../../components/dashboard/VendorBarChart';
+import ApprovalStatusChart from '../../components/dashboard/ApprovalStatusChart';
+import TopVendorsChart from '../../components/dashboard/TopVendorsChart';
+import TopDiscrepanciesTable from '../../components/dashboard/TopDiscrepanciesTable';
+import { formatCompactAmount, formatCount } from '../../components/dashboard/dashboardFormat';
+import { APPROVAL_STATUS } from '../../constants/approvalWorkflow';
 import * as dashboardService from '../../services/dashboardService';
 
 const INITIAL_SUMMARY = {
     totalInvoices: 0,
-    totalVendors: 0,
-    totalCustomers: 0,
-    activeContractCount: 0,
+    totalBilledAmount: 0,
     discrepancyCount: 0,
+    discrepancyAmount: 0,
+    activeContractCount: 0,
+    approvalBreakdown: [],
     monthlyTrend: [],
-    monthlyDiscrepancies: [],
-    combinedTrend: [],
-    vendorDistribution: [],
+    topVendors: [],
+    topDiscrepancies: [],
 };
+
+const countFor = (breakdown, ...statuses) =>
+    breakdown.filter((row) => statuses.includes(row.status)).reduce((sum, row) => sum + row.count, 0);
 
 export default function Dashboard() {
     const [summary, setSummary] = useState(INITIAL_SUMMARY);
     const [loading, setLoading] = useState(true);
     const [filtersOpen, setFiltersOpen] = useState(false);
-    const [appliedRange, setAppliedRange] = useState({ from: '', to: '' });
     const [draftRange, setDraftRange] = useState({ from: '', to: '' });
     const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'error' });
-
-    // Chart type toggles state
-    const [chartTypes, setChartTypes] = useState({
-        vendor: 'bar',
-        monthly: 'bar',
-        discrepancy: 'bar',
-        combined: 'bar',
-    });
-
-    const handleChartTypeChange = (chartKey, type) => {
-        setChartTypes((prev) => ({ ...prev, [chartKey]: type }));
-    };
 
     const fetchSummary = async (range) => {
         setLoading(true);
@@ -56,7 +50,7 @@ export default function Dashboard() {
             if (range.to) params.to = range.to;
 
             const res = await dashboardService.getDashboardSummary(params);
-            setSummary(res.data?.data || INITIAL_SUMMARY);
+            setSummary({ ...INITIAL_SUMMARY, ...(res.data?.data || {}) });
         } catch (err) {
             setSnackbar({
                 open: true,
@@ -69,82 +63,33 @@ export default function Dashboard() {
     };
 
     useEffect(() => {
-        fetchSummary(appliedRange);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        fetchSummary({ from: '', to: '' });
     }, []);
-
-    const handleApplyFilters = () => {
-        setAppliedRange(draftRange);
-        fetchSummary(draftRange);
-    };
 
     const handleResetFilters = () => {
         const cleared = { from: '', to: '' };
         setDraftRange(cleared);
-        setAppliedRange(cleared);
         fetchSummary(cleared);
     };
 
-    const metricCards = [
-        {
-            key: 'totalInvoices',
-            title: 'Total Invoices',
-            value: summary.totalInvoices.toLocaleString('en-IN'),
-            icon: <ReceiptLongIcon />,
-            color: 'primary',
-        },
-        {
-            key: 'totalVendors',
-            title: 'Total Vendors',
-            value: summary.totalVendors.toLocaleString('en-IN'),
-            icon: <PeopleOutlinedIcon />,
-            color: 'success',
-        },
-        {
-            key: 'totalCustomers',
-            title: 'Total Customers',
-            value: (summary.totalCustomers || 0).toLocaleString('en-IN'),
-            icon: <PersonIcon />,
-            color: 'info',
-        },
-        {
-            key: 'activeContractCount',
-            title: 'Total Active Contracts',
-            value: summary.activeContractCount.toLocaleString('en-IN'),
-            icon: <DescriptionOutlinedIcon />,
-            color: 'primary',
-        },
-        {
-            key: 'discrepancyCount',
-            title: 'Total Discrepancies',
-            value: summary.discrepancyCount.toLocaleString('en-IN'),
-            icon: <ErrorOutlineIcon />,
-            color: 'error',
-        },
-    ];
+    const breakdown = summary.approvalBreakdown || [];
+    const pendingCount = countFor(breakdown, APPROVAL_STATUS.PENDING_APPROVAL);
+    const approvedCount = countFor(breakdown, APPROVAL_STATUS.APPROVED, APPROVAL_STATUS.PRE_APPROVED);
 
-    const renderChartTypeSelector = (chartKey, currentType) => (
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1 }}>
-            <FormControl size="small" sx={{ minWidth: 130 }}>
-                <InputLabel>Chart Type</InputLabel>
-                <Select
-                    value={currentType}
-                    label="Chart Type"
-                    onChange={(e) => handleChartTypeChange(chartKey, e.target.value)}
-                >
-                    <MenuItem value="bar">Bar Chart</MenuItem>
-                    <MenuItem value="line">Line Chart</MenuItem>
-                    <MenuItem value="pie">Pie Chart</MenuItem>
-                </Select>
-            </FormControl>
-        </Box>
-    );
+    const metricCards = [
+        { key: 'invoices', title: 'Total Invoices', value: formatCount(summary.totalInvoices), icon: <ReceiptLongIcon />, color: 'primary' },
+        { key: 'billed', title: 'Total Billed Amount', value: formatCompactAmount(summary.totalBilledAmount), icon: <CurrencyRupeeIcon />, color: 'info' },
+        { key: 'pending', title: 'Pending for Approval', value: formatCount(pendingCount), icon: <PendingActionsIcon />, color: 'warning' },
+        { key: 'approved', title: 'Approved Invoices', value: formatCount(approvedCount), icon: <TaskAltIcon />, color: 'success' },
+        { key: 'discrepancies', title: 'Discrepancies', value: formatCount(summary.discrepancyCount), icon: <ErrorOutlineIcon />, color: 'error' },
+        { key: 'contracts', title: 'Active Contracts', value: formatCount(summary.activeContractCount), icon: <DescriptionOutlinedIcon />, color: 'primary' },
+    ];
 
     return (
         <Box sx={{ pb: 4, width: '100%' }}>
             <PageHeader
                 title="Dashboard"
-                subtitle="Overview of invoice volume, vendors, customers, and status across the business."
+                subtitle="Freight invoice volume, billed amount, approvals and contract discrepancies."
                 buttonText="Date Range"
                 onButtonClick={() => setFiltersOpen((prev) => !prev)}
             />
@@ -155,89 +100,47 @@ export default function Dashboard() {
                 to={draftRange.to}
                 onFromChange={(value) => setDraftRange((prev) => ({ ...prev, from: value }))}
                 onToChange={(value) => setDraftRange((prev) => ({ ...prev, to: value }))}
-                onApply={handleApplyFilters}
+                onApply={() => fetchSummary(draftRange)}
                 onReset={handleResetFilters}
             />
 
+            {/* KPI row */}
             <Box
                 sx={{
                     display: 'grid',
-                    gridTemplateColumns: {
-                        xs: '1fr',
-                        sm: 'repeat(2, 1fr)',
-                        md: 'repeat(3, 1fr)',
-                        lg: 'repeat(5, 1fr)',
-                    },
-                    gap: 3,
-                    mb: 3,
+                    gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)', xl: 'repeat(6, 1fr)' },
+                    gap: 2,
+                    mb: 2.5,
                 }}
             >
                 {metricCards.map((card) => (
-                    <StatCard
-                        key={card.key}
-                        title={card.title}
-                        value={card.value}
-                        subtitle={card.title}
-                        icon={card.icon}
-                        color={card.color}
-                    />
+                    <StatCard key={card.key} title={card.title} value={card.value} icon={card.icon} color={card.color} />
                 ))}
             </Box>
 
-            {/* Exactly 4 Charts in a strict 2x2 Matrix layout */}
+            {/* Trend + approval status */}
             <Box
                 sx={{
                     display: 'grid',
-                    gridTemplateColumns: {
-                        xs: '1fr',
-                        lg: 'repeat(2, 1fr)',
-                    },
-                    gap: 3,
+                    gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 2fr) minmax(0, 1fr)' },
+                    gap: 2.5,
+                    mb: 2.5,
                 }}
             >
-                <PageCard sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-                    {renderChartTypeSelector('vendor', chartTypes.vendor)}
-                    <Box sx={{ flexGrow: 1, width: '100%' }}>
-                        <VendorBarChart 
-                            data={summary.vendorDistribution} 
-                            type={chartTypes.vendor} 
-                            title="Top Vendors by Invoice Count" 
-                        />
-                    </Box>
-                </PageCard>
+                <MonthlyTrendChart data={summary.monthlyTrend} />
+                <ApprovalStatusChart data={breakdown} />
+            </Box>
 
-                <PageCard sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-                    {renderChartTypeSelector('monthly', chartTypes.monthly)}
-                    <Box sx={{ flexGrow: 1, width: '100%' }}>
-                        <MonthlyTrendChart 
-                            data={summary.monthlyTrend} 
-                            type={chartTypes.monthly} 
-                            title="Month Wise Invoices Count" 
-                        />
-                    </Box>
-                </PageCard>
-
-                <PageCard sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-                    {renderChartTypeSelector('discrepancy', chartTypes.discrepancy)}
-                    <Box sx={{ flexGrow: 1, width: '100%' }}>
-                        <MonthlyTrendChart 
-                            data={summary.monthlyDiscrepancies} 
-                            type={chartTypes.discrepancy} 
-                            title="Month Wise Discrepancies Count" 
-                        />
-                    </Box>
-                </PageCard>
-
-                <PageCard sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-                    {renderChartTypeSelector('combined', chartTypes.combined)}
-                    <Box sx={{ flexGrow: 1, width: '100%' }}>
-                        <MonthlyTrendChart 
-                            data={summary.combinedTrend} 
-                            type={chartTypes.combined} 
-                            title="Total Invoices and Total Discrepancies Count" 
-                        />
-                    </Box>
-                </PageCard>
+            {/* Vendors + discrepancies */}
+            <Box
+                sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', lg: 'repeat(2, minmax(0, 1fr))' },
+                    gap: 2.5,
+                }}
+            >
+                <TopVendorsChart data={summary.topVendors} />
+                <TopDiscrepanciesTable data={summary.topDiscrepancies} />
             </Box>
 
             <LoadingOverlay open={loading} message="Loading dashboard..." />

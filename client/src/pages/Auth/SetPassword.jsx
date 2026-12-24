@@ -66,7 +66,7 @@ const SetPassword = () => {
 
   return (
     <Box component="form" onSubmit={handleSubmit} noValidate>
-      <Typography variant="h4" fontWeight={700} sx={{ textAlign: "center", mb: 1 }}>
+      <Typography variant="h5" fontWeight={700} sx={{ textAlign: "center", mb: 0.5 }}>
         Set Your Password
       </Typography>
 
@@ -77,7 +77,7 @@ const SetPassword = () => {
       </Typography>
 
       {error && (
-        <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>
+        <Alert severity="error" sx={{ mb: 2, borderRadius: 1.5 }}>
           {error}
         </Alert>
       )}

@@ -22,6 +22,11 @@ const PlantLocation = sequelize.define(
       type: DataTypes.STRING(255),
       allowNull: false,
     },
+    // Profit center code (e.g. 1001) - migration_v20.
+    ProfitCenterCode: {
+      type: DataTypes.STRING(20),
+      allowNull: true,
+    },
     IsActive: {
       type: DataTypes.BOOLEAN,
       defaultValue: true,

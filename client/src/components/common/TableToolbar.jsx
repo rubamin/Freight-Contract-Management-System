@@ -35,13 +35,13 @@ const TableToolbar = ({
         bgcolor: "#FFFFFF",
         border: "1px solid",
         borderColor: "divider",
-        borderRadius: 3,
+        borderRadius: 1.5,
         display: "flex",
         flexWrap: "wrap",
         justifyContent: "space-between",
         alignItems: "center",
         gap: 2,
-        boxShadow: "0 4px 18px rgba(15,23,42,.05)",
+        boxShadow: "0 1px 3px rgba(17,24,39,0.06)",
       }}
     >
       {/* Left Section: Title and Total Count */}

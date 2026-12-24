@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { QueryTypes } = require("sequelize");
 const sequelize = require("../config/database");
-const { sendMail } = require("./mailer.service");
+const { sendTemplatedEmail } = require("./emailTemplates");
 const { CLIENT_URL } = require("../constants/email");
 
 // Kinds of workflow mails. A workflow action only collects notices; they
@@ -49,57 +49,34 @@ const formatDate = (value) => {
   return Number.isNaN(date.getTime()) ? escapeHtml(value) : date.toISOString().slice(0, 10);
 };
 
+// Notice kind -> editable Email Template (Main Admin > Email Templates)
+// and the page its button opens.
 const describeKind = (notice) => {
-  const step = escapeHtml(notice.stepName);
-  const actor = escapeHtml(notice.actorName);
   switch (notice.kind) {
     case NOTICE_KINDS.UPLOADER_SUBMITTED:
-      return {
-        subject: "Invoice discrepancy - sent for approval",
-        intro: notice.sentTo
-          ? `The audit found a discrepancy on the invoice(s) you entered. They have been sent to <strong>${escapeHtml(notice.sentTo)}</strong> (${step}) for approval.`
-          : "The audit found a discrepancy on the invoice(s) you entered, but no approval workflow is configured for this location. Please contact the administrator.",
-        linkPath: INVOICES_PATH,
-      };
+      return notice.sentTo
+        ? { templateKey: "invoice_discrepancy_submitted", linkPath: INVOICES_PATH }
+        : { templateKey: "invoice_discrepancy_no_workflow", linkPath: INVOICES_PATH };
     case NOTICE_KINDS.ACTION_REQUIRED:
-      return {
-        subject: `Action required: invoice approval (${notice.stepName})`,
-        intro: `The invoice(s) below are waiting for your approval at step <strong>${step}</strong>.`,
-        linkPath: APPROVALS_PATH,
-      };
+      return { templateKey: "invoice_action_required", linkPath: APPROVALS_PATH };
     case NOTICE_KINDS.FOR_INFORMATION:
-      return {
-        subject: `Invoice shared with you (${notice.stepName})`,
-        intro: notice.actorName
-          ? `The invoice(s) below were approved by <strong>${actor}</strong> and are shared with you (${step}) for further processing.`
-          : `The invoice(s) below are shared with you (${step}) for further processing.`,
-        linkPath: INVOICES_PATH,
-      };
+      return { templateKey: "invoice_shared_for_information", linkPath: INVOICES_PATH };
     case NOTICE_KINDS.FINAL_APPROVED:
-      return {
-        subject: "Invoice approved",
-        intro: `Your invoice(s) below have been approved by <strong>${actor}</strong>.`,
-        linkPath: INVOICES_PATH,
-      };
+      return { templateKey: "invoice_approved", linkPath: INVOICES_PATH };
     case NOTICE_KINDS.REJECTED:
-      return {
-        subject: "Invoice rejected",
-        intro: `Your invoice(s) below were rejected by <strong>${actor}</strong> at step <strong>${step}</strong>.<br>Reason: <em>${escapeHtml(notice.remarks)}</em><br>Edit and save the invoice to send it for approval again.`,
-        linkPath: INVOICES_PATH,
-      };
+      return { templateKey: "invoice_rejected", linkPath: INVOICES_PATH };
     case NOTICE_KINDS.REMINDER:
-      return {
-        subject: `Reminder: invoice approval pending (${notice.stepName})`,
-        intro: `Reminder from <strong>${actor}</strong>: the invoice(s) below are still waiting for your approval at step <strong>${step}</strong>.`,
-        linkPath: APPROVALS_PATH,
-      };
+      return { templateKey: "invoice_reminder", linkPath: APPROVALS_PATH };
     default:
-      return {
-        subject: "Selected invoices summary",
-        intro: `Summary of the selected invoices, sent by <strong>${actor}</strong>.`,
-        linkPath: INVOICES_PATH,
-      };
+      return { templateKey: "invoice_summary", linkPath: INVOICES_PATH };
   }
+};
+
+const MAX_NUMBERS_IN_SUBJECT = 3;
+const describeInvoiceNumbers = (invoices) => {
+  const numbers = invoices.map((invoice) => invoice.InvoiceNumber).filter(Boolean);
+  const extra = numbers.length - MAX_NUMBERS_IN_SUBJECT;
+  return `${numbers.slice(0, MAX_NUMBERS_IN_SUBJECT).join(", ")}${extra > 0 ? ` +${extra}` : ""}`;
 };
 
 const buildRowsHtml = (invoices) => invoices.map((invoice, index) => `
@@ -119,10 +96,8 @@ const buildRowsHtml = (invoices) => invoices.map((invoice, index) => `
 
 const HEADER_CELLS = ["#", "Invoice No", "Invoice Date", "Vendor", "Location", "Route", "LR No", "Billed Amount", "Contract Price", "Audit", "System Remarks"];
 
-const buildHtml = ({ intro, linkPath }, invoices) => `
-  <div style="font-family:Arial,sans-serif;font-size:13px;color:#1f2937;">
-    <h3 style="color:#1a365d;margin-bottom:8px;">Freight Invoice Approval</h3>
-    <p>${intro}</p>
+// The {{invoiceTable}} placeholder of the invoice workflow templates.
+const buildInvoiceTableHtml = (invoices) => `
     <table style="border-collapse:collapse;width:100%;font-size:12px;">
       <thead>
         <tr style="background:#f2f2f2;">
@@ -130,12 +105,7 @@ const buildHtml = ({ intro, linkPath }, invoices) => `
         </tr>
       </thead>
       <tbody>${buildRowsHtml(invoices)}</tbody>
-    </table>
-    <p style="margin-top:16px;">
-      <a href="${CLIENT_URL}${linkPath}" style="background:#2563eb;color:#fff;text-decoration:none;padding:8px 18px;border-radius:6px;display:inline-block;">Open in Freight Contract</a>
-    </p>
-    <p style="color:#9ca3af;font-size:11px;">Freight Contract Management System Automation</p>
-  </div>`;
+    </table>`;
 
 // Stored invoice documents (uploads/<file>) attached to the mail, limited
 // to the uploads directory.
@@ -201,17 +171,25 @@ const deliverNotices = async (notices) => {
   for (const { notice, invoices } of groupNotices(notices)) {
     const to = [...new Set(notice.recipientUserIds.map((id) => emails.get(Number(id))).filter(Boolean))];
     if (!to.length) continue;
-    const description = describeKind(notice);
+    const { templateKey, linkPath } = describeKind(notice);
     try {
-      await sendMail({
-        to: to.join(","),
-        subject: `${description.subject} - ${invoices.map((invoice) => invoice.InvoiceNumber).filter(Boolean).slice(0, 3).join(", ")}${invoices.length > 3 ? ` +${invoices.length - 3}` : ""}`,
-        html: buildHtml(description, invoices),
+      await sendTemplatedEmail(templateKey, {
+        to,
+        vars: {
+          invoiceNumbers: describeInvoiceNumbers(invoices),
+          invoiceCount: invoices.length,
+          invoiceTable: buildInvoiceTableHtml(invoices),
+          link: `${CLIENT_URL}${linkPath}`,
+          stepName: notice.stepName || "",
+          actorName: notice.actorName || "",
+          sentTo: notice.sentTo || "",
+          remarks: notice.remarks || "",
+        },
         attachments: collectAttachments(invoices),
       });
     } catch (error) {
       console.error("Workflow mail failed:", error);
-      failures.push(`${description.subject} to ${to.join(", ")}: ${error.message}`);
+      failures.push(`${templateKey} mail to ${to.join(", ")}: ${error.message}`);
     }
   }
   return { failures };
@@ -226,5 +204,4 @@ module.exports = {
   NOTICE_KINDS,
   deliverNotices,
   withMailWarnings,
-  escapeHtml,
 };

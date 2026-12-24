@@ -13,6 +13,7 @@ const {
   normalizeContractType,
 } = require("../constants/contractTypes");
 const { buildCreatedRemark, buildUpdatedRemark, normalizeUserRemark } = require("../utils/systemRemarks");
+const { remark } = require("./systemRemarks");
 
 // Imported / manually added destinations are created under this state,
 // matching the existing Destination Master behaviour.
@@ -328,7 +329,7 @@ const createContract = async ({ data, file, user }) => {
     const contract = await contractRepository.createContract(
       {
         ...contractData,
-        Remarks: buildCreatedRemark(user, `${CONTRACT_TYPE_LABELS[contractData.ContractType] || contractData.ContractType} contract`),
+        Remarks: buildCreatedRemark(user, remark("detail_contract_type", { contractType: CONTRACT_TYPE_LABELS[contractData.ContractType] || contractData.ContractType })),
         CreatedBy: user?.UserID || null,
         CreatedAt: sequelize.literal("GETDATE()"),
       },
@@ -366,7 +367,7 @@ const updateContract = async ({ contractId, data, file, user }) => {
       contractId,
       {
         ...contractData,
-        Remarks: buildUpdatedRemark(existingContract.Remarks, user, file ? `Rate matrix re-uploaded (${file.originalname})` : ""),
+        Remarks: buildUpdatedRemark(existingContract.Remarks, user, file ? remark("detail_rate_matrix_reuploaded", { fileName: file.originalname }) : ""),
         UpdatedBy: user?.UserID || null,
         UpdatedAt: sequelize.literal("GETDATE()"),
       },

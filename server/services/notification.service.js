@@ -1,6 +1,6 @@
 const { literal } = require("sequelize");
 const { Notification, User, Role } = require("../models");
-const { ADMIN_ROLE_NAME, isAdminRole } = require("../constants/roles");
+const { ADMIN_ROLE_NAME } = require("../constants/roles");
 
 const NOTIFICATION_FETCH_LIMIT = 50;
 
@@ -60,28 +60,18 @@ const notifyAdmins = async ({ type, message, relatedInvoiceId = null }, transact
   return notify({ type, message, relatedInvoiceId, userIds }, transaction);
 };
 
-// A user always gets only their own feed. An admin can pass scope "all" to
-// see every user's notifications, including who each one was sent to.
-const getNotificationsForUser = async ({ user, scope }) => {
-  const showAll = scope === "all" && isAdminRole(user.RoleName);
-
-  return await Notification.findAll({
-    where: showAll ? {} : { UserID: user.UserID },
-    include: showAll
-      ? [{ model: User, as: "recipient", attributes: ["UserID", "FullName", "Email"] }]
-      : [],
+// Every user - admins included - sees only the notifications addressed to
+// them (Notifications.UserID = logged-in user). No cross-user view.
+const getNotificationsForUser = async ({ user }) =>
+  Notification.findAll({
+    where: { UserID: user.UserID },
     order: [["CreatedAt", "DESC"]],
     limit: NOTIFICATION_FETCH_LIMIT,
   });
-};
 
-// Users can delete only their own notifications; admins can delete any.
-const deleteNotification = async ({ user, notificationId }) => {
-  const where = isAdminRole(user.RoleName)
-    ? { NotificationID: notificationId }
-    : { NotificationID: notificationId, UserID: user.UserID };
-  return await Notification.destroy({ where });
-};
+// A user can delete only their own notifications.
+const deleteNotification = async ({ user, notificationId }) =>
+  Notification.destroy({ where: { NotificationID: notificationId, UserID: user.UserID } });
 
 const clearNotifications = async ({ user }) => {
   return await Notification.destroy({ where: { UserID: user.UserID } });

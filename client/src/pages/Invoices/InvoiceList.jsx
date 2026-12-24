@@ -66,7 +66,7 @@ const remarksModalStyle = {
   bgcolor: "background.paper",
   boxShadow: 24,
   p: 4,
-  borderRadius: 3,
+  borderRadius: 1.5,
   borderLeft: "6px solid #0288d1"
 };
 
@@ -465,15 +465,14 @@ const InvoiceList = () => {
   return (
     <LocalizationProvider dateAdapter={AdapterDayjs}>
     <Box p={3} sx={{ width: "100%" }}>
-      <Box sx={{ p: 3, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 2 }}>
-        <PageHeader
-          title="Invoices Management & Auditing"
-          breadcrumbs={[
-            { label: "Dashboard", path: "/dashboard" },
-            { label: "Invoices Summary" },
-          ]}
-        />
-        <Box sx={{ display: "flex", gap: 1.5 }}>
+      <PageHeader
+        title="Invoices Management & Auditing"
+        breadcrumbs={[
+          { label: "Dashboard", path: "/dashboard" },
+          { label: "Invoices Summary" },
+        ]}
+        actions={
+        <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
           {/* Bug fix (task item 17): hidden, not just disabled, without
               Invoices Edit permission. */}
           {permissionsLoaded && canEdit("invoices") && (
@@ -508,7 +507,8 @@ const InvoiceList = () => {
             Add Invoice
           </Button>
         </Box>
-      </Box>
+        }
+      />
 
       <InvoiceDraftsPanel
         drafts={drafts}
@@ -597,7 +597,7 @@ const InvoiceList = () => {
         </Grid>
       </Paper>
 
-      <Paper sx={{ width: "100%", overflow: "hidden", boxShadow: 2, borderRadius: 2 }}>
+      <Paper sx={{ width: "100%", overflow: "hidden", boxShadow: 2, borderRadius: 1.5 }}>
         <TableContainer sx={{ maxHeight: 600 }}>
           <Table stickyHeader aria-label="invoices table">
             <TableHead>

@@ -44,16 +44,16 @@ const ForgotPassword = () => {
 
   return (
     <Box component="form" onSubmit={handleSubmit} noValidate>
-      <Typography variant="h4" fontWeight={700} sx={{ textAlign: "center", mb: 1 }}>
+      <Typography variant="h5" fontWeight={700} sx={{ textAlign: "center", mb: 0.5 }}>
         Forgot Password?
       </Typography>
 
-      <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center", mb: 4 }}>
+      <Typography variant="body2" color="text.secondary" sx={{ textAlign: "center", mb: 3 }}>
         Enter the email associated with your account and we&apos;ll send you a 6-digit code to set a new password.
       </Typography>
 
       {error && (
-        <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
+        <Alert severity="error" sx={{ mb: 3, borderRadius: 1.5 }}>
           {error}
         </Alert>
       )}

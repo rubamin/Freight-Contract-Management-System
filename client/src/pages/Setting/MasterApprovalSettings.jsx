@@ -69,7 +69,7 @@ const ActionSwitch = ({ checked, onChange, title, subtitle }) => (
       flex: 1,
       px: 2,
       py: 1.25,
-      borderRadius: 2,
+      borderRadius: 1.5,
       borderColor: checked ? "success.main" : "divider",
       bgcolor: checked ? "rgba(22,163,74,0.06)" : "transparent",
       transition: "all .2s",
@@ -105,7 +105,7 @@ const ModuleApprovalCard = ({ module, users, errors, onChange }) => {
       elevation={0}
       sx={{
         p: 2.5,
-        borderRadius: 3,
+        borderRadius: 1.5,
         border: "1px solid",
         borderColor: anyEnabled ? "primary.light" : "divider",
         boxShadow: anyEnabled ? "0 6px 20px rgba(30,58,138,0.08)" : "none",
@@ -258,7 +258,7 @@ function MasterApprovalSettingsPage() {
         breadcrumbs={[{ label: "Dashboard", path: "/dashboard" }, { label: "Master Approval Workflow" }]}
       />
 
-      <Alert icon={<InfoOutlined />} severity="info" sx={{ mb: 3, borderRadius: 2 }}>
+      <Alert icon={<InfoOutlined />} severity="info" sx={{ mb: 3, borderRadius: 1.5 }}>
         When approval is on, an Add or Edit is saved only after <strong>any one</strong> of its approvers approves it.
         The person who made the change cannot approve it. Changes made by an Admin, or by the only approver, are saved directly.
         Approvers get a notification and an email, and act on it from <strong>Master Approvals</strong>.
@@ -290,7 +290,7 @@ function MasterApprovalSettingsPage() {
           mt: 3,
           px: 2.5,
           py: 1.5,
-          borderRadius: 3,
+          borderRadius: 1.5,
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",

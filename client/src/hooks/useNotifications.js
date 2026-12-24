@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as notificationService from "../services/notificationService";
 import useLocalStorageState from "./useLocalStorageState";
+import useAuth from "./useAuth";
 import {
   MAX_DESKTOP_ALERTS_PER_POLL,
   NOTIFICATION_LAST_SEEN_STORAGE_KEY,
   NOTIFICATION_POLL_INTERVAL_MS,
-  NOTIFICATION_SCOPE,
   NOTIFICATION_SOUND_URL,
   getNotificationTitle,
 } from "../constants/notifications";
@@ -22,11 +22,17 @@ const getMaxNotificationId = (items) =>
 // the notification sound, desktop alerts, and deleting notifications.
 // Any component that needs notification data (currently just
 // NotificationCenter) should use this hook rather than fetching on its own.
-const useNotifications = ({ scope = NOTIFICATION_SCOPE.MINE } = {}) => {
+// Only the logged-in user's own notifications are fetched.
+const useNotifications = () => {
+  const { user } = useAuth() || {};
   const [notifications, setNotifications] = useState([]);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [desktopPermission, setDesktopPermission] = useState(getDesktopPermission);
-  const [lastSeenAt, setLastSeenAt] = useLocalStorageState(NOTIFICATION_LAST_SEEN_STORAGE_KEY, null);
+  // Unread tracking is kept per user so another user logging in on the same
+  // browser does not inherit this user's "last seen" time.
+  const [lastSeenAt, setLastSeenAt] = useLocalStorageState(
+    `${NOTIFICATION_LAST_SEEN_STORAGE_KEY}:${user?.UserID ?? "anonymous"}`,
+    null
+  );
 
   // Highest notification ID seen so far, in memory only, so "brand new since
   // the last poll" can be told apart from "already there on page load"
@@ -63,7 +69,7 @@ const useNotifications = ({ scope = NOTIFICATION_SCOPE.MINE } = {}) => {
 
   const fetchNotifications = useCallback(async () => {
     try {
-      const res = await notificationService.getRecentNotifications({ scope });
+      const res = await notificationService.getRecentNotifications();
       const fetched = res.data?.data || [];
       const maxId = getMaxNotificationId(fetched);
 
@@ -72,21 +78,22 @@ const useNotifications = ({ scope = NOTIFICATION_SCOPE.MINE } = {}) => {
       }
       latestKnownIdRef.current = Math.max(latestKnownIdRef.current || 0, maxId);
 
-      setIsAdmin(Boolean(res.data?.isAdmin));
       setNotifications(fetched);
     } catch (err) {
       console.error("Failed to poll notifications", err);
     }
-  }, [scope, announceNewNotifications]);
+  }, [announceNewNotifications]);
 
   useEffect(() => {
-    // Switching scope starts a fresh baseline so the existing items of the
-    // new view don't all fire as "new".
+    // A different logged-in user starts a fresh baseline so their existing
+    // items don't all fire as "new".
     latestKnownIdRef.current = null;
+    setNotifications([]);
+    if (!user?.UserID) return undefined;
     fetchNotifications();
     const intervalId = setInterval(fetchNotifications, NOTIFICATION_POLL_INTERVAL_MS);
     return () => clearInterval(intervalId);
-  }, [fetchNotifications]);
+  }, [fetchNotifications, user?.UserID]);
 
   const unreadCount = notifications.filter(
     (item) => !lastSeenAt || new Date(item.CreatedAt) > new Date(lastSeenAt)
@@ -123,7 +130,6 @@ const useNotifications = ({ scope = NOTIFICATION_SCOPE.MINE } = {}) => {
   return {
     notifications,
     unreadCount,
-    isAdmin,
     desktopPermission,
     markAllAsRead,
     removeNotification,

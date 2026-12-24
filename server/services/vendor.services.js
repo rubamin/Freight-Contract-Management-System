@@ -1,6 +1,7 @@
 const { Op } = require("sequelize");
 const { Vendor, VendorGST, sequelize } = require("../models");
 const { buildCreatedRemark, buildUpdatedRemark, normalizeUserRemark } = require("../utils/systemRemarks");
+const { remark } = require("./systemRemarks");
 
 /**
  * Helper function to derive Indian State name from the first 2 digits of a GST number
@@ -332,7 +333,7 @@ const bulkUploadVendors = async (rawData, user = null) => {
           PANNo: row.PANNo || null,
           IsActive: row.IsActive !== undefined ? Boolean(row.IsActive) : true,
           UserRemarks: normalizeUserRemark(row.UserRemarks),
-          Remarks: buildCreatedRemark(user, "Bulk upload"),
+          Remarks: buildCreatedRemark(user, remark("detail_bulk_upload")),
         }, { transaction });
 
         const gstFields = [row.GSTNumber1, row.GSTNumber2, row.GSTNumber3, row.GSTNumber4];

@@ -68,7 +68,7 @@ const NO_SORT = { key: null, direction: SORT_DIRECTIONS.ASC };
 const CARD_SKELETON_COUNT = 4;
 
 const ReportPicker = ({ catalog, selectedKey, onSelect }) => (
-  <Box sx={{ display: "grid", gap: 1.5, mb: 3, gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(3, 1fr)", lg: "repeat(5, 1fr)" } }}>
+  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mb: 2.5 }}>
     {catalog.map((report) => {
       const Icon = REPORT_ICONS[report.key] || Assessment;
       const selected = report.key === selectedKey;
@@ -79,8 +79,9 @@ const ReportPicker = ({ catalog, selectedKey, onSelect }) => (
           onClick={() => onSelect(report.key)}
           title={report.description}
           sx={{
-            p: 1.5,
-            borderRadius: 3,
+            px: 1.75,
+            py: 1,
+            borderRadius: 5,
             cursor: "pointer",
             border: "1px solid",
             borderColor: selected ? "secondary.main" : "divider",
@@ -94,7 +95,7 @@ const ReportPicker = ({ catalog, selectedKey, onSelect }) => (
           }}
         >
           <Icon fontSize="small" sx={{ color: selected ? "#fff" : "secondary.main" }} />
-          <Typography variant="body2" sx={{ color: selected ? "#fff" : "secondary.primary" }} fontWeight={700} noWrap>{report.label}</Typography>
+          <Typography variant="body2" sx={{ color: selected ? "#fff" : "text.primary", whiteSpace: "nowrap" }} fontWeight={600}>{report.label}</Typography>
         </Paper>
       );
     })}
@@ -227,7 +228,7 @@ export default function Reports() {
 
       {selectedKey && (
         <>
-          <Box sx={{ display: "grid", gap: 2, mb: 2.5, gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(3, 1fr)", xl: "repeat(6, 1fr)" } }}>
+          <Box sx={{ display: "grid", gap: 2, mb: 2.5, gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(auto-fit, minmax(190px, 1fr))" } }}>
             {showSkeleton
               ? Array.from({ length: CARD_SKELETON_COUNT }, (_, index) => <Skeleton key={index} variant="rounded" height={78} />)
               : report.cards.map((card) => (
@@ -241,7 +242,7 @@ export default function Reports() {
                 ))}
           </Box>
 
-          <Paper elevation={0} sx={{ p: 1.5, mb: 1.5, borderRadius: 3, border: "1px solid", borderColor: "divider" }}>
+          <Paper elevation={0} sx={{ p: 1.5, mb: 1.5, borderRadius: 1.5, border: "1px solid", borderColor: "divider" }}>
             <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} alignItems={{ md: "center" }} justifyContent="space-between">
               <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flexWrap: "wrap", rowGap: 1 }}>
                 <TextField
@@ -295,7 +296,7 @@ export default function Reports() {
           </Paper>
 
           {report?.truncated && (
-            <Alert severity="warning" sx={{ mb: 1.5, borderRadius: 2 }}>
+            <Alert severity="warning" sx={{ mb: 1.5, borderRadius: 1.5 }}>
               Only the latest {formatNumber(report.maxRows, 0)} rows are loaded for this report.
             </Alert>
           )}

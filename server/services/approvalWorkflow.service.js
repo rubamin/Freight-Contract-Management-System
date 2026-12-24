@@ -1,8 +1,11 @@
 const { QueryTypes } = require("sequelize");
+const { remark } = require("./systemRemarks");
 const sequelize = require("../config/database");
 const notificationService = require("./notification.service");
+const approvalMatrixService = require("./approvalMatrix.service");
 const { NOTICE_KINDS } = require("./approvalMail.service");
-const { isAdminRole } = require("../constants/roles");
+const { isAdminRole, isLocationRestrictedRole } = require("../constants/roles");
+const { getLocationOnlyScope } = require("../utils/invoiceAccess");
 const {
   STEP_TYPES,
   ASSIGN_MODES,
@@ -42,6 +45,25 @@ const uniqueIds = (ids) => [...new Set(ids.filter((id) => id != null && id !== "
 const displayName = (user) => user?.FullName || user?.Email || `User #${user?.UserID}`;
 
 const joinNames = (users) => users.map(displayName).join(", ");
+
+// Timeline text of an approve / reject (Main Admin > System Remarks). An
+// approval of an invoice billed above its contract value says so, with
+// the deviation, so the history shows who accepted the extra amount.
+const DEVIATION_TOLERANCE = 1.0;
+const describeDecision = ({ invoice, decision, onBehalfOf, remarks }) => {
+  const values = { onBehalfOf, remarks: remarks || "" };
+  if (decision !== TASK_STATUS.APPROVED) return remark("timeline_rejected", values);
+  const billed = Number.parseFloat(invoice.TotalInvoiceAmount) || 0;
+  const expected = Number.parseFloat(invoice.ExpectedAmount) || 0;
+  if (expected > 0 && billed > expected + DEVIATION_TOLERANCE) {
+    return remark("timeline_approved_with_deviation", {
+      ...values,
+      deviationAmount: `Rs ${(billed - expected).toFixed(2)}`,
+      deviationPercent: `${(((billed - expected) / expected) * 100).toFixed(2)}%`,
+    });
+  }
+  return remark("timeline_approved", values);
+};
 
 // =====================================================================
 //  Configuration (Hierarchy & Approval Workflow page)
@@ -227,7 +249,13 @@ const saveLocationWorkflow = async ({ locationId, steps, routing, applyToPlant }
 };
 
 // The approver list the uploader picks from on Add Invoice (e.g. HOD).
-const getSelectableApprovers = async (locationId) => {
+// The Approval Matrix assigns every level to all of its users, so the
+// uploader never picks an approver any more (Add Invoice hides the field).
+const getSelectableApprovers = async () => null;
+
+// Legacy per-location picker, kept for reference only.
+// eslint-disable-next-line no-unused-vars
+const getLegacySelectableApprovers = async (locationId) => {
   const { steps } = await getLocationWorkflow(locationId);
   const step = steps.find((entry) => entry.AssignMode === ASSIGN_MODES.UPLOADER_SELECTS);
   if (!step) return null;
@@ -246,7 +274,8 @@ const loadInvoice = async (invoiceId, transaction) => {
   const [invoice] = await select(
     `SELECT h.InvoiceID, h.InvoiceNumber, h.InvoiceDate, h.LocationID, h.LocationName, h.FromStation, h.ToStation,
             h.LRNumber, h.TotalInvoiceAmount, h.Remarks, h.UploadedBy, h.SelectedApproverUserID, h.ApprovalStatus,
-            h.CurrentStepOrder, h.Doc1Path, h.Doc2Path, h.Doc3Path, v.VendorName, ver.ExpectedAmount, ver.VerificationStatus
+            h.CurrentStepOrder, h.Doc1Path, h.Doc2Path, h.Doc3Path, h.ContractType, h.DivisionSBUID, h.Section,
+            v.VendorName, ver.ExpectedAmount, ver.VerificationStatus
      FROM InvoiceHeader h
      LEFT JOIN Vendors v ON v.VendorID = h.VendorID
      OUTER APPLY (
@@ -292,11 +321,11 @@ const recordInvoiceCreated = async ({ invoiceId, actorUserId, draftId }, transac
     await execute(
       `INSERT INTO InvoiceWorkflowEvents (InvoiceID, EventType, ActorUserID, Details, EventAt)
        SELECT :invoiceId, :eventType, :actorUserId, :details, d.CreatedAt ${draftWhere}`,
-      { invoiceId, eventType: EVENT_TYPES.DRAFT_CREATED, actorUserId, details: "Invoice saved as a draft.", draftId: parsedDraftId },
+      { invoiceId, eventType: EVENT_TYPES.DRAFT_CREATED, actorUserId, details: remark("timeline_draft_created"), draftId: parsedDraftId },
       transaction
     );
   }
-  await logEvent(invoiceId, { eventType: EVENT_TYPES.CREATED, actorUserId, details: "Invoice created." }, transaction);
+  await logEvent(invoiceId, { eventType: EVENT_TYPES.CREATED, actorUserId, details: remark("timeline_created") }, transaction);
 };
 
 const setStatus = (invoiceId, status, currentStepOrder, transaction) =>
@@ -360,7 +389,7 @@ const completeWorkflow = async (context, transaction) => {
   await logEvent(invoice.InvoiceID, {
     eventType: EVENT_TYPES.FINAL_APPROVED,
     actorUserId: context.approver.UserID,
-    details: `Invoice fully approved by ${displayName(context.approver)}.`,
+    details: remark("timeline_fully_approved", { approver: displayName(context.approver) }),
   }, transaction);
   if (invoice.UploadedBy) {
     addNotice(context, { kind: NOTICE_KINDS.FINAL_APPROVED, recipientUserIds: [invoice.UploadedBy], actorName: displayName(context.approver) });
@@ -387,7 +416,7 @@ const activateApprovalStep = async (context, step, assignees, transaction) => {
     eventType: context.approver ? EVENT_TYPES.FORWARDED : EVENT_TYPES.SUBMITTED_FOR_APPROVAL,
     step,
     actorUserId: context.actorUserId,
-    details: `Sent for approval to ${joinNames(assignees)}.`,
+    details: remark("timeline_sent_for_approval", { assignees: joinNames(assignees) }),
   }, transaction);
   addNotice(context, { kind: NOTICE_KINDS.ACTION_REQUIRED, recipientUserIds: assignees.map((user) => user.UserID), stepName: step.StepName });
   await notifyInApp({
@@ -407,7 +436,7 @@ const activateNotifyStep = async (context, step, assignees, transaction) => {
     eventType: EVENT_TYPES.FORWARDED,
     step,
     actorUserId: context.actorUserId,
-    details: `Shared for information with ${joinNames(assignees)}.`,
+    details: remark("timeline_shared_for_information", { assignees: joinNames(assignees) }),
   }, transaction);
   addNotice(context, {
     kind: NOTICE_KINDS.FOR_INFORMATION,
@@ -429,12 +458,16 @@ const activateNotifyStep = async (context, step, assignees, transaction) => {
 const activateFromStep = async (context, steps, fromOrder, transaction) => {
   for (let order = fromOrder; order <= steps.length; order += 1) {
     const step = steps.find((entry) => entry.StepOrder === order);
-    const assignees = step ? resolveAssignees(step, context.invoice.SelectedApproverUserID) : [];
+    // A level with no users configured (e.g. no Approver 1 for Zinc
+    // Export) is skipped silently; one whose users are all inactive is
+    // logged so the gap is visible on the timeline.
+    if (!step || !step.users.length) continue;
+    const assignees = resolveAssignees(step, context.invoice.SelectedApproverUserID);
     if (!assignees.length) {
       await logEvent(context.invoice.InvoiceID, {
         eventType: EVENT_TYPES.NO_ROUTING,
         step,
-        details: `Step ${order} has no active users and was skipped.`,
+        details: remark("timeline_step_skipped", { stepOrder: order }),
       }, transaction);
     } else if (step.StepType === STEP_TYPES.APPROVAL) {
       return activateApprovalStep(context, step, assignees, transaction);
@@ -471,7 +504,7 @@ const addUploaderNotice = (context) => {
 const startWorkflow = async ({ invoiceId, outcome, actorUserId }, transaction) => {
   const invoice = await loadInvoice(invoiceId, transaction);
   const context = { invoice, outcome, actorUserId, approver: null, notices: [], firstAssignment: null };
-  const { steps, routing } = await getLocationWorkflow(invoice.LocationID, transaction);
+  const { steps, routing } = await approvalMatrixService.getInvoiceWorkflow(invoice, transaction);
   const startOrder = routing[outcome];
 
   let approvalStatus;
@@ -482,11 +515,18 @@ const startWorkflow = async ({ invoiceId, outcome, actorUserId }, transaction) =
       await logEvent(invoice.InvoiceID, {
         eventType: EVENT_TYPES.NO_ROUTING,
         actorUserId,
-        details: "No approval workflow is configured for this location.",
+        details: remark("timeline_no_approvers"),
       }, transaction);
     }
   } else {
     approvalStatus = await activateFromStep(context, steps, startOrder, transaction);
+    if (outcome === ROUTING_OUTCOMES.DISCREPANCY && !context.firstAssignment) {
+      await logEvent(invoice.InvoiceID, {
+        eventType: EVENT_TYPES.NO_ROUTING,
+        actorUserId,
+        details: remark("timeline_no_approvers"),
+      }, transaction);
+    }
   }
 
   addUploaderNotice(context);
@@ -494,7 +534,7 @@ const startWorkflow = async ({ invoiceId, outcome, actorUserId }, transaction) =
     await logEvent(invoice.InvoiceID, {
       eventType: EVENT_TYPES.SENT_TO_UPLOADER,
       actorUserId,
-      details: "Discrepancy mail sent to the user who entered the invoice.",
+      details: remark("timeline_discrepancy_mail"),
     }, transaction);
   }
   return { approvalStatus, notices: context.notices };
@@ -516,7 +556,7 @@ const restartWorkflow = async ({ invoiceId, outcome, actorUserId }, transaction)
   await logEvent(invoiceId, {
     eventType: EVENT_TYPES.WORKFLOW_RESTARTED,
     actorUserId,
-    details: "Invoice edited - audit re-run and approval workflow restarted.",
+    details: remark("timeline_edited"),
   }, transaction);
   return startWorkflow({ invoiceId, outcome, actorUserId }, transaction);
 };
@@ -586,21 +626,21 @@ const actOnInvoice = async ({ invoiceId, user, decision, remarks }) => {
     const actingTask = getActingTask(await getPendingTasks(invoice.InvoiceID, invoice.CurrentStepOrder, transaction), user);
     if (!actingTask) throw httpError("This invoice is not assigned to you for approval.", 403);
 
-    const { steps } = await getLocationWorkflow(invoice.LocationID, transaction);
+    const { steps } = await approvalMatrixService.getInvoiceWorkflow(invoice, transaction);
     const [snapshot] = await select(
       "SELECT TOP 1 StepOrder, StepName FROM InvoiceApprovalTasks WHERE TaskID = :taskId",
       { taskId: actingTask.TaskID },
       transaction
     );
     const approver = { UserID: user.UserID, FullName: user.FullName, Email: user.Email };
-    const onBehalf = Number(actingTask.AssignedUserID) !== Number(user.UserID) ? ` on behalf of ${displayName(actingTask)}` : "";
+    const onBehalfOf = Number(actingTask.AssignedUserID) !== Number(user.UserID) ? displayName(actingTask) : "";
 
     await closeStepTasks({ invoiceId: invoice.InvoiceID, stepOrder: invoice.CurrentStepOrder, actingTask, decision, user, remarks: cleanRemarks }, transaction);
     await logEvent(invoice.InvoiceID, {
       eventType: decision === TASK_STATUS.APPROVED ? EVENT_TYPES.APPROVED : EVENT_TYPES.REJECTED,
       step: snapshot,
       actorUserId: user.UserID,
-      details: `${decision === TASK_STATUS.APPROVED ? "Approved" : "Rejected"}${onBehalf}${cleanRemarks ? `: ${cleanRemarks}` : "."}`,
+      details: describeDecision({ invoice, decision, onBehalfOf, remarks: cleanRemarks }),
     }, transaction);
 
     const context = { invoice, outcome: ROUTING_OUTCOMES.DISCREPANCY, actorUserId: user.UserID, approver, notices: [], firstAssignment: null };
@@ -630,14 +670,14 @@ const prepareSelectedInvoiceNotices = async ({ invoiceIds, user }) =>
       } else if (!invoice.ApprovalStatus || invoice.ApprovalStatus === APPROVAL_STATUS.PENDING_APPROVAL) {
         const started = await startWorkflow({ invoiceId: invoice.InvoiceID, outcome: ROUTING_OUTCOMES.DISCREPANCY, actorUserId: user.UserID }, transaction);
         if (started.approvalStatus !== APPROVAL_STATUS.PENDING_APPROVAL || !started.notices.length) {
-          throw httpError(`No approval workflow is configured for the location of invoice ${invoice.InvoiceNumber}.`);
+          throw httpError(`No approvers are set in the Approval Matrix for invoice ${invoice.InvoiceNumber}.`);
         }
         notices.push(...started.notices);
       } else {
-        const { steps, routing } = await getLocationWorkflow(invoice.LocationID, transaction);
-        const firstStep = steps.find((step) => step.StepOrder === routing[ROUTING_OUTCOMES.DISCREPANCY]) || steps[0];
+        const { steps, routing } = await approvalMatrixService.getInvoiceWorkflow(invoice, transaction);
+        const firstStep = steps.find((step) => step.StepOrder >= routing[ROUTING_OUTCOMES.DISCREPANCY] && step.users.length) || null;
         const recipients = firstStep ? resolveAssignees(firstStep, invoice.SelectedApproverUserID) : [];
-        if (!recipients.length) throw httpError(`No approval workflow is configured for the location of invoice ${invoice.InvoiceNumber}.`);
+        if (!recipients.length) throw httpError(`No approvers are set in the Approval Matrix for invoice ${invoice.InvoiceNumber}.`);
         notices.push({ kind: NOTICE_KINDS.SUMMARY, invoice, recipientUserIds: recipients.map((entry) => entry.UserID), actorName: displayName(user) });
       }
     }
@@ -663,37 +703,61 @@ const TASK_LIST_JOINS = `
     FROM InvoiceVerification iv WHERE iv.InvoiceID = h.InvoiceID ORDER BY iv.VerificationID DESC
   ) ver`;
 
+// HOD / User roles only see tasks of invoices at the locations they have
+// access to (same rule as the Invoice List). Empty SQL for everyone else.
+const buildLocationTaskFilter = async (user) => {
+  if (!isLocationRestrictedRole(user?.RoleName)) return { sql: "", replacements: {} };
+  const { locationIds, plantIds } = await getLocationOnlyScope(user.UserID);
+  const clauses = [];
+  if (locationIds.length) clauses.push("h.LocationID IN (:hodLocationIds)");
+  if (plantIds.length) clauses.push("(h.LocationID IS NULL AND h.PlantID IN (:hodPlantIds))");
+  return {
+    sql: ` AND (${clauses.length ? clauses.join(" OR ") : "1 = 0"})`,
+    replacements: { hodLocationIds: locationIds, hodPlantIds: plantIds },
+  };
+};
+
 // view "pending": waiting for this user; "history": what this user acted
 // on or received for information.
-const getMyTasks = ({ user, view }) => {
+const getMyTasks = async ({ user, view }) => {
   const isPending = view !== "history";
+  const locationFilter = await buildLocationTaskFilter(user);
   return select(
     `SELECT TOP ${MAX_TASK_LIST_ROWS} ${TASK_LIST_COLUMNS}
      FROM InvoiceApprovalTasks t ${TASK_LIST_JOINS}
-     WHERE ${isPending
+     WHERE (${isPending
        ? "t.AssignedUserID = :userId AND t.TaskStatus = :pending"
-       : "(t.ActedBy = :userId AND t.TaskStatus IN (:acted)) OR (t.AssignedUserID = :userId AND t.TaskStatus = :notified)"}
+       : "(t.ActedBy = :userId AND t.TaskStatus IN (:acted)) OR (t.AssignedUserID = :userId AND t.TaskStatus = :notified)"})${locationFilter.sql}
      ORDER BY ${isPending ? "t.AssignedAt ASC" : "t.ActedAt DESC"}`,
     {
       userId: user.UserID,
       pending: TASK_STATUS.PENDING,
       notified: TASK_STATUS.NOTIFIED,
       acted: [TASK_STATUS.APPROVED, TASK_STATUS.REJECTED],
+      ...locationFilter.replacements,
     }
   );
 };
 
-// True when the user is assigned to any step of any location's workflow;
-// only those users (and admins) get the My Approvals page.
+// True when the user approves in the Approval Matrix, is Accounts for a
+// profit center, or still has an open task; only those users (and
+// admins) get the My Approvals page.
 const isWorkflowMember = async (userId) => {
-  const [row] = await select("SELECT TOP 1 StepUserID FROM ApprovalWorkflowStepUsers WHERE UserID = :userId", { userId });
+  if (await approvalMatrixService.isMatrixApprover(userId)) return true;
+  const [row] = await select(
+    "SELECT TOP 1 TaskID FROM InvoiceApprovalTasks WHERE AssignedUserID = :userId AND TaskStatus = :pending",
+    { userId, pending: TASK_STATUS.PENDING }
+  );
   return Boolean(row);
 };
 
 const getPendingTaskCount = async (user) => {
+  const locationFilter = await buildLocationTaskFilter(user);
   const [row] = await select(
-    "SELECT COUNT(1) AS PendingCount FROM InvoiceApprovalTasks WHERE AssignedUserID = :userId AND TaskStatus = :pending",
-    { userId: user.UserID, pending: TASK_STATUS.PENDING }
+    `SELECT COUNT(1) AS PendingCount
+     FROM InvoiceApprovalTasks t JOIN InvoiceHeader h ON h.InvoiceID = t.InvoiceID
+     WHERE t.AssignedUserID = :userId AND t.TaskStatus = :pending${locationFilter.sql}`,
+    { userId: user.UserID, pending: TASK_STATUS.PENDING, ...locationFilter.replacements }
   );
   return row?.PendingCount || 0;
 };

@@ -286,13 +286,12 @@ const ModuleList = ({ configKey }) => {
         )}
       </Paper>
 
-      <Paper>
+      <Paper sx={{ display: "flex", flexDirection: "column", minHeight: 300, maxHeight: "calc(100vh - 260px)" }}>
         <DataGrid
           rows={rows}
           columns={columns}
           getRowId={(row) => row[config.idField]}
           loading={loading}
-          autoHeight
           disableRowSelectionOnClick
           paginationMode="server"
           rowCount={totalRecords}

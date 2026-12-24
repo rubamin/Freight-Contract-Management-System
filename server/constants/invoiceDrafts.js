@@ -22,6 +22,12 @@ const DRAFT_TYPES = {
 
 const MAX_SHARE_COMMENT_LENGTH = 1000;
 
+// Auto-save: the page sends a random key per editing session inside the
+// draft JSON, so a repeated "create" (e.g. a save sent while the tab was
+// closing whose answer never arrived) updates the same draft instead of
+// making a second one. No "_" or "%" - the key is matched with LIKE.
+const DRAFT_AUTOSAVE_KEY_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
+
 module.exports = {
   DRAFT_UPLOADS_DIR,
   MAX_DRAFT_TITLE_LENGTH,
@@ -30,4 +36,5 @@ module.exports = {
   DRAFT_FILE_KEY_PATTERN,
   DRAFT_TYPES,
   MAX_SHARE_COMMENT_LENGTH,
+  DRAFT_AUTOSAVE_KEY_PATTERN,
 };

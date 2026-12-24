@@ -14,7 +14,7 @@ const SummaryCard = ({ label, value, caption, icon, color = "primary", active = 
       onClick={onClick}
       sx={{
         p: 2,
-        borderRadius: 3,
+        borderRadius: 1.5,
         border: "1px solid",
         borderColor: active ? main : "divider",
         borderLeft: `4px solid ${main}`,

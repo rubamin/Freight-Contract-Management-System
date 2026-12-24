@@ -1,4 +1,4 @@
-import React, { Suspense } from "react";
+import React, { Suspense, lazy } from "react";
 import {
   BrowserRouter,
   Navigate,
@@ -60,6 +60,8 @@ import { MASTER_APPROVALS_PATH, MASTER_APPROVAL_SETTINGS_PATH } from "../constan
 
 // Settings (Added AdminSetting import from pages folder)
 import AdminSettings from "../pages/Setting/AdminSettings";
+import ApprovalMatrix from "../pages/Setting/ApprovalMatrix";
+import { APPROVAL_MATRIX_PATH } from "../constants/approvalMatrix";
 import AccessRequestsList from "../pages/Setting/AccessRequestsList";
 import UserSettings from "../pages/Setting/UserSettings";
 
@@ -67,8 +69,21 @@ import UserSettings from "../pages/Setting/UserSettings";
 import UserList from "../pages/Users/UserList";
 import UserForm from "../pages/Users/UserForm";
 
+// Main Admin tools
+import EmailTemplates from "../pages/Admin/EmailTemplates";
+import SystemRemarks from "../pages/Admin/SystemRemarks";
+import DataTools from "../pages/Admin/DataTools";
+
 // Profile
 import Profile from "../pages/Profile/Profile";
+
+// Optional local-only UAT kit and Software Tour (client/src/uat and
+// client/src/tour are not in git). Where the folder is missing - on the
+// live server - the route is simply not added.
+const uatLoader = import.meta.glob("../uat/UatTesting.jsx")["../uat/UatTesting.jsx"];
+const UatTesting = uatLoader ? lazy(uatLoader) : null;
+const tourLoader = import.meta.glob("../tour/SoftwareTour.jsx")["../tour/SoftwareTour.jsx"];
+const SoftwareTour = tourLoader ? lazy(tourLoader) : null;
 
 const PageLoader = () => (
   <Box
@@ -281,6 +296,12 @@ const AppRoutes = () => {
                 element={<MasterApprovalSettings />}
               />
 
+              {/* Bills Approval Matrix: Division x Section, Accounts by PC (Admin) */}
+              <Route
+                path={APPROVAL_MATRIX_PATH}
+                element={<ApprovalMatrix />}
+              />
+
               {/* Admin Settings Route */}
               <Route
                 path="/admin/settings"
@@ -297,6 +318,15 @@ const AppRoutes = () => {
               <Route path="/admin/users" element={<UserList />} />
               <Route path="/admin/users/add" element={<UserForm />} />
               <Route path="/admin/users/edit/:id" element={<UserForm />} />
+
+              {/* Main Admin tools */}
+              <Route path="/admin/email-templates" element={<EmailTemplates />} />
+              <Route path="/admin/system-remarks" element={<SystemRemarks />} />
+              <Route path="/admin/data-tools" element={<DataTools />} />
+
+              {/* Local-only kits (see the loaders at the top) */}
+              {UatTesting && <Route path="/uat" element={<UatTesting />} />}
+              {SoftwareTour && <Route path="/tour" element={<SoftwareTour />} />}
 
               {/* Personal Profile & Settings Routes */}
               <Route

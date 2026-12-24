@@ -29,6 +29,7 @@ const { findContractForInvoice, findRateForVehicleType, computeTypedContractAudi
 const approvalWorkflowService = require("../services/approvalWorkflow.service");
 const { deliverNotices, withMailWarnings } = require("../services/approvalMail.service");
 const { ROUTING_OUTCOMES } = require("../constants/approvalWorkflow");
+const approvalMatrixService = require("../services/approvalMatrix.service");
 const { INVOICE_DOCUMENT_RULE, findUploadRuleViolation, findTotalSizeViolation } = require("../constants/uploadRules");
 const {
   CONTRACT_TYPES,
@@ -42,7 +43,36 @@ const {
   NOTIFICATION_TYPE_DISCREPANCY_DETECTED,
 } = require("../constants/notificationTypes");
 const { getPartyLabelForContractType } = require("../constants/partyTypes");
-const { normalizeUserRemark } = require("../utils/systemRemarks");
+const { normalizeUserRemark, formatTimestamp } = require("../utils/systemRemarks");
+const { remark } = require("../services/systemRemarks");
+
+const formatRupees = (value) => `Rs ${(Number.parseFloat(value) || 0).toFixed(2)}`;
+// Billed totals up to this much above the contract value are not a deviation.
+const DEVIATION_TOLERANCE = 1.0;
+
+// Deviation remark: the whole bill against the whole contract value
+// (freight + contract charges + charges paid at actual). Blank when there
+// is no contract value (no contract, Ad-Hoc) or the bill is within it.
+const buildDeviationRemark = (audit, billed, expected) => {
+  if (!audit.targetContractId || !(expected > 0) || billed <= expected + DEVIATION_TOLERANCE) return "";
+  const difference = billed - expected;
+  return remark("deviation_above_contract", {
+    billedAmount: formatRupees(billed),
+    expectedAmount: formatRupees(expected),
+    deviationAmount: formatRupees(difference),
+    deviationPercent: `${((difference / expected) * 100).toFixed(2)}%`,
+  });
+};
+
+// The invoice's System Remarks (Main Admin > System Remarks > "invoice_remark"):
+// audit result + deviation remark (+ who edited it, on an edit).
+const buildInvoiceSystemRemark = ({ auditRemarks, audit, billed, expected, editedBy = null }) =>
+  remark("invoice_remark", {
+    auditRemark: auditRemarks,
+    deviationRemark: buildDeviationRemark(audit, billed, expected),
+    editedBy: editedBy ? editedBy.Email || `User #${editedBy.UserID}` : "",
+    dateTime: formatTimestamp(),
+  });
 
 // State mapping dictionary based on GST number prefix
 const GST_STATE_MAP = {
@@ -364,25 +394,25 @@ const computeContractAudit = async ({
   if (!activeContract) {
     hasContractMatchFailure = true;
     finalAuditDecision = VERIFICATION_STATUS_DISCREPANCY;
-    auditRemarks = `No active contract found for vendor with PAN '${extractedPAN}'.`;
+    auditRemarks = remark("audit_no_contract", { pan: extractedPAN });
   } else if (hasVehicleTypeNotFound) {
     finalAuditDecision = VERIFICATION_STATUS_DISCREPANCY;
-    auditRemarks = `Vehicle type is not available in master.`;
+    auditRemarks = remark("audit_vehicle_not_in_master");
   } else if (!destination || !matchedDestinationFound) {
     hasDestinationMismatch = true;
     finalAuditDecision = VERIFICATION_STATUS_DISCREPANCY;
-    auditRemarks = `Destination '${toStation}' is not available in the contract rate matrix.`;
+    auditRemarks = remark("audit_destination_not_in_contract", { city: toStation });
   } else if (hasVehicleTypeMismatch) {
     finalAuditDecision = VERIFICATION_STATUS_DISCREPANCY;
-    auditRemarks = `Vehicle type '${vehicleTypeName}' has no rate in the contract for destination '${toStation}'.`;
+    auditRemarks = remark("audit_vehicle_no_rate_destination", { vehicleType: vehicleTypeName, city: toStation });
   } else {
     variance = freightCharge - calculatedExpectedFreight;
     if (freightCharge <= calculatedExpectedFreight + 1.0) {
       finalAuditDecision = VERIFICATION_STATUS_APPROVED;
-      auditRemarks = `Verification passed against contract rate of Rs ${calculatedExpectedFreight.toFixed(2)} (Destination: '${toStation}', Vehicle Type: '${vehicleTypeName}').`;
+      auditRemarks = remark("audit_passed_ftl", { expectedAmount: formatRupees(calculatedExpectedFreight), city: toStation, vehicleType: vehicleTypeName });
     } else {
       finalAuditDecision = VERIFICATION_STATUS_DISCREPANCY;
-      auditRemarks = `Discrepancy detected! Expected rate: Rs ${calculatedExpectedFreight.toFixed(2)}, Billed: Rs ${freightCharge.toFixed(2)}, Variance: Rs ${variance.toFixed(2)}.`;
+      auditRemarks = remark("audit_discrepancy_ftl", { expectedAmount: formatRupees(calculatedExpectedFreight), billedAmount: formatRupees(freightCharge), variance: formatRupees(variance) });
     }
   }
 
@@ -443,7 +473,7 @@ const buildAdHocAudit = (freightCharge) => ({
   calculatedExpectedFreight: freightCharge,
   expectedCharges: 0,
   finalAuditDecision: VERIFICATION_STATUS_DISCREPANCY,
-  auditRemarks: "Ad-Hoc invoice - no contract rate to verify, approval required.",
+  auditRemarks: remark("audit_ad_hoc"),
   variance: 0,
   hasContractMatchFailure: false,
   hasDestinationMismatch: false,
@@ -508,7 +538,7 @@ const applyPreApprovedOverride = (isPreApproved, auditResult) => {
   return {
     ...auditResult,
     finalAuditDecision: VERIFICATION_STATUS_PRE_APPROVED,
-    auditRemarks: `Marked as Pre-Approved by uploader. ${auditResult.auditRemarks}`.trim(),
+    auditRemarks: remark("audit_pre_approved", { auditRemark: auditResult.auditRemarks }),
   };
 };
 
@@ -531,6 +561,18 @@ const resolveSelectedApprover = async (approverUserId, locationId, invoiceNo) =>
     rejectRow(`The selected approver of invoice '${invoiceNo || "-"}' is not an approver of this location.`);
   }
   return Number(approverUserId);
+};
+
+// Approval division of an invoice (Approval Matrix): fixed by the profit
+// center's SBU when that SBU is a division, otherwise the uploader's pick
+// (row.divisionId), falling back to the invoice's current one on edit.
+const resolveInvoiceDivision = async ({ row, locationId, currentDivisionId = null, invoiceNo }, transaction) => {
+  const chosenDivisionId = row.divisionId || currentDivisionId || null;
+  const divisionId = await approvalMatrixService.resolveDivisionId({ locationId, chosenDivisionId }, transaction);
+  if (!divisionId && (await approvalMatrixService.locationNeedsDivisionChoice(locationId, transaction))) {
+    rejectRow(`Invoice '${invoiceNo || "-"}': choose the Division (e.g. Zinc or Metal) for this profit center.`);
+  }
+  return divisionId;
 };
 
 // Main controller to process and upload invoices, validate rules, and execute database transactions
@@ -675,6 +717,7 @@ const uploadDocument = async (req, res) => {
       const [doc1Path, doc2Path, doc3Path] = rowDocuments.map((doc) => doc?.filePath || null);
       assertRequiredDocument(typeFields, isPreApproved, [doc1Path, doc2Path, doc3Path], invoiceNo);
       const selectedApproverUserId = await resolveSelectedApprover(row.approverUserId, resolvedLocationId, invoiceNo);
+      const divisionId = await resolveInvoiceDivision({ row, locationId: resolvedLocationId, invoiceNo }, transaction);
 
       // --- VENDOR & GST RESOLUTION (shared helper) ---
       const { vendor, vendorGst, extractedPAN } = await resolveVendorAndGst(gstNumber, CustomerName, transaction);
@@ -712,6 +755,7 @@ const uploadDocument = async (req, res) => {
       }
 
       const totalExpectedPrice = getTotalExpectedPrice(rawAuditResult, typeFields, detainCharge, extraCharge);
+      const systemRemark = buildInvoiceSystemRemark({ auditRemarks, audit: rawAuditResult, billed: totalBilledAmount, expected: totalExpectedPrice });
 
       // --- INSERT INTO INVOICE HEADER TABLE ---
       let insertedHeader;
@@ -725,7 +769,7 @@ const uploadDocument = async (req, res) => {
             [FromStation], [ToStation], [Remarks], [UserRemarks], [IsPreApproved], [Doc1Path], [Doc2Path], [Doc3Path],
             [ContractType], [Packages], [ChargedWeight], [BilledRate], [DocketCharges], [ODACategory],
             [ODACharges], [FOVCharges], [LoadingCharges], [OtherCharges],
-            [UploadedBy], [SelectedApproverUserID]
+            [UploadedBy], [SelectedApproverUserID], [DivisionSBUID]
           )
           OUTPUT INSERTED.[InvoiceID]
           VALUES (
@@ -736,7 +780,7 @@ const uploadDocument = async (req, res) => {
             :fromStation, :toStation, :remarks, :userRemarks, :isPreApproved, :doc1, :doc2, :doc3,
             :ContractType, :Packages, :ChargedWeight, :BilledRate, :DocketCharges, :ODACategory,
             :ODACharges, :FOVCharges, :LoadingCharges, :OtherCharges,
-            :uploadedBy, :selectedApproverUserId
+            :uploadedBy, :selectedApproverUserId, :divisionId
           );
         `, {
           replacements: {
@@ -746,8 +790,8 @@ const uploadDocument = async (req, res) => {
             vehicleTypeId: resolvedVehicleTypeId, actualWeight, distanceKm: evaluatedDistanceKM, 
             basicFreight: freightCharge, detainCharges: detainCharge, extraCharges: extraCharge, 
             totalAmount: totalBilledAmount, statusId: statusIdToUse, fromStation, toStation, 
-            remarks: auditRemarks, userRemarks, isPreApproved: isPreApproved ? 1 : 0, doc1: doc1Path, doc2: doc2Path, doc3: doc3Path,
-            uploadedBy: req.user.UserID, selectedApproverUserId,
+            remarks: systemRemark, userRemarks, isPreApproved: isPreApproved ? 1 : 0, doc1: doc1Path, doc2: doc2Path, doc3: doc3Path,
+            uploadedBy: req.user.UserID, selectedApproverUserId, divisionId,
             ...buildTypeColumnValues(typeFields)
           },
           type: sequelize.QueryTypes.INSERT,
@@ -1041,6 +1085,12 @@ const updateInvoices = async (req, res) => {
       const selectedApproverUserId = row.approverUserId
         ? await resolveSelectedApprover(row.approverUserId, resolvedLocationId, existingInvoice.InvoiceNumber)
         : existingInvoice.SelectedApproverUserID;
+      const divisionId = await resolveInvoiceDivision({
+        row,
+        locationId: resolvedLocationId,
+        currentDivisionId: existingInvoice.DivisionSBUID,
+        invoiceNo: existingInvoice.InvoiceNumber,
+      }, transaction);
 
       if (finalAuditDecision === VERIFICATION_STATUS_DISCREPANCY) {
         await safeNotify({
@@ -1051,6 +1101,7 @@ const updateInvoices = async (req, res) => {
       }
 
       const totalExpectedPrice = getTotalExpectedPrice(rawAuditResult, typeFields, detainCharge, extraCharge);
+      const systemRemark = buildInvoiceSystemRemark({ auditRemarks, audit: rawAuditResult, billed: totalBilledAmount, expected: totalExpectedPrice, editedBy: req.user });
 
       await existingInvoice.update({
         CustomerName: CustomerName || null,
@@ -1072,10 +1123,11 @@ const updateInvoices = async (req, res) => {
         TotalInvoiceAmount: totalBilledAmount,
         FromStation: fromStation,
         ToStation: toStation,
-        Remarks: auditRemarks || existingInvoice.Remarks,
+        Remarks: systemRemark || existingInvoice.Remarks,
         UserRemarks: userRemarks,
         IsPreApproved: isPreApproved,
         SelectedApproverUserID: selectedApproverUserId,
+        DivisionSBUID: divisionId,
         ...buildTypeColumnValues(typeFields),
         // Only ever set when that slot was previously empty (see the
         // write-only-if-empty checks above) - an existing attachment is

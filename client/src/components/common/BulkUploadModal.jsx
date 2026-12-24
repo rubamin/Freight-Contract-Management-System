@@ -54,7 +54,7 @@ const BulkUploadModal = ({
         <Box
           sx={{
             border: "2px dashed #CBD5E1",
-            borderRadius: 3,
+            borderRadius: 1.5,
             p: 3,
             textAlign: "center",
             background: "#F8FAFC",

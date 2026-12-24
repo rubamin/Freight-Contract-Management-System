@@ -12,6 +12,7 @@ const { CONTRACT_TYPES, CONTRACT_TYPE_LABELS, CHARGE_CODES, ODA_APPROVAL_CATEGOR
 const { VERIFICATION_STATUS_APPROVED, VERIFICATION_STATUS_DISCREPANCY } = require("../constants/invoiceStatus");
 const { parseWeightSlab, parseVehicleCapacity } = require("../utils/weightSlab");
 const { lookupDistrictForCity } = require("../constants/indiaCityDistrictLookup");
+const { remark } = require("./systemRemarks");
 
 // Billed amounts up to this much above the contract amount still pass.
 const AMOUNT_TOLERANCE = 1.0;
@@ -79,11 +80,11 @@ const getChargeableWeightKg = (row, charges) =>
 const expectFixedCharge = (billed, contractAmount, label, issues, notes) => {
   if (billed <= 0) return 0;
   if (contractAmount === null) {
-    notes.push(`${label} accepted at actual (${formatAmount(billed)}).`);
+    notes.push(remark("audit_charge_at_actual", { chargeName: label, billedAmount: formatAmount(billed) }));
     return billed;
   }
   if (billed > contractAmount + AMOUNT_TOLERANCE) {
-    issues.push(`${label} billed ${formatAmount(billed)} against contract ${formatAmount(contractAmount)}.`);
+    issues.push(remark("audit_charge_above_contract", { chargeName: label, billedAmount: formatAmount(billed), contractAmount: formatAmount(contractAmount) }));
   }
   // The contract amount is a ceiling - a lower bill is payable as billed.
   return Math.min(billed, contractAmount);
@@ -95,7 +96,7 @@ const expectFixedCharge = (billed, contractAmount, label, issues, notes) => {
 
 const auditFtlInbound = async ({ contract, row, destination }, issues, transaction) => {
   if (row.hasVehicleTypeNotFound) {
-    issues.push("Vehicle type is not available in master.");
+    issues.push(remark("audit_vehicle_not_in_master"));
     return { expectedFreight: 0 };
   }
   const entries = destination
@@ -106,7 +107,7 @@ const auditFtlInbound = async ({ contract, row, destination }, issues, transacti
     })
     : [];
   if (!entries.length) {
-    issues.push(`Pick up location '${row.city}' is not available in the contract rate matrix.`);
+    issues.push(remark("audit_pickup_not_in_contract", { city: row.city }));
     return { expectedFreight: 0, destinationMissing: true };
   }
 
@@ -120,13 +121,13 @@ const auditFtlInbound = async ({ contract, row, destination }, issues, transacti
       || null
     : null;
   if (!matrix) {
-    issues.push(`Vehicle type '${vehicleTypeRecord?.VehicleName || ""}' has no rate in the contract for '${row.city}'.`);
+    issues.push(remark("audit_vehicle_no_rate_pickup", { vehicleType: vehicleTypeRecord?.VehicleName || "", city: row.city }));
     return { expectedFreight: 0, vehicleMismatch: true };
   }
 
   const quantity = toNumber(row.actualWeight);
   if (quantity <= 0) {
-    issues.push("Qty (MT) is required to check the per MT contract rate.");
+    issues.push(remark("audit_qty_required"));
     return { expectedFreight: 0 };
   }
 
@@ -134,7 +135,7 @@ const auditFtlInbound = async ({ contract, row, destination }, issues, transacti
   return {
     expectedFreight: roundAmount(rate * quantity),
     freightTolerance: quantity * RATE_ROUNDING_PER_MT,
-    rateNote: `${quantity} MT x ${formatAmount(rate)} PMT (${row.city}, ${vehicleTypeRecord.VehicleName})`,
+    rateNote: remark("rate_note_per_mt", { quantity, rate: formatAmount(rate), city: row.city, vehicleType: vehicleTypeRecord.VehicleName }),
   };
 };
 
@@ -150,14 +151,14 @@ const auditPtlOutbound = async ({ contract, row, destination, charges }, issues,
     })
     : null;
   if (!matrix) {
-    issues.push(`Destination '${row.city}' is not available in the contract rate matrix.`);
+    issues.push(remark("audit_destination_not_in_contract", { city: row.city }));
     return { expectedFreight: 0, expectedCharges: 0, destinationMissing: true };
   }
 
   const weight = getChargeableWeightKg(row, charges);
   const maxWeight = singleChargeAmount(charges, CHARGE_CODES.MAX_WEIGHT_PER_LR_KG);
   if (maxWeight && weight > maxWeight) {
-    issues.push(`Chargeable weight ${weight} KG is above the contract limit of ${maxWeight} KG per LR.`);
+    issues.push(remark("audit_weight_above_max", { weight, maxWeight }));
   }
 
   const docketSlab = findBandForWeight(chargesByCode(charges, CHARGE_CODES.DOCKET_SLAB), weight);
@@ -169,7 +170,7 @@ const auditPtlOutbound = async ({ contract, row, destination, charges }, issues,
     expectedFreight: roundAmount(rate * weight),
     freightTolerance: weight * RATE_ROUNDING_PER_KG,
     expectedCharges: expectedDocket + expectedOda,
-    rateNote: `${weight} KG x ${formatAmount(rate)} / KG (${row.city})`,
+    rateNote: remark("rate_note_per_kg", { weight, rate: formatAmount(rate), city: row.city }),
   };
 };
 
@@ -199,23 +200,23 @@ const expectOdaCharge = (row, weight, charges, issues, notes) => {
   if (row.odaCharge <= 0) return 0;
   const category = String(row.odaCategory || "").toUpperCase();
   if (!category) {
-    issues.push("ODA charge is billed but no ODA category is selected.");
+    issues.push(remark("audit_oda_category_missing"));
     return row.odaCharge;
   }
   if (category === ODA_APPROVAL_CATEGORY) {
-    issues.push(`ODA category ${ODA_APPROVAL_CATEGORY} is 'on approval' as per contract.`);
+    issues.push(remark("audit_oda_on_approval", { category: ODA_APPROVAL_CATEGORY }));
     return row.odaCharge;
   }
 
   const band = findBandForWeight(chargesByCode(charges, CHARGE_CODES.ODA_MATRIX).filter((c) => c.Category === category), weight);
   if (!band) {
-    notes.push(`ODA category ${category} accepted at actual (${formatAmount(row.odaCharge)}).`);
+    notes.push(remark("audit_oda_category_at_actual", { category, billedAmount: formatAmount(row.odaCharge) }));
     return row.odaCharge;
   }
   const minimum = chargesByCode(charges, CHARGE_CODES.ODA_MINIMUM).find((c) => c.Category === category);
   const expected = roundAmount(Math.max(toNumber(minimum?.Amount), toNumber(band.Amount) * weight));
   if (row.odaCharge > expected + AMOUNT_TOLERANCE) {
-    issues.push(`ODA charge billed ${formatAmount(row.odaCharge)} against contract ${formatAmount(expected)} (category ${category}).`);
+    issues.push(remark("audit_oda_above_contract", { billedAmount: formatAmount(row.odaCharge), contractAmount: formatAmount(expected), category }));
   }
   return Math.min(row.odaCharge, expected);
 };
@@ -224,14 +225,14 @@ const auditPartLoad = async ({ contract, row, destination, charges }, issues, no
   const zoneRates = await ContractZoneRate.findAll({ where: { ContractID: contract.ContractID }, transaction });
   const zoneCode = row.city ? findZoneCode(zoneRates, row.city, destination) : null;
   if (!zoneCode) {
-    issues.push(`Delivery city '${row.city}' is not covered by any zone of the contract.`);
+    issues.push(remark("audit_zone_not_covered", { city: row.city }));
     return { expectedFreight: 0, expectedCharges: 0, destinationMissing: true };
   }
 
   const weight = getChargeableWeightKg(row, charges);
   const band = findBandForWeight(zoneRates.filter((zone) => zone.ZoneCode === zoneCode), weight);
   if (!band) {
-    issues.push(`Zone '${zoneCode}' has no rate for ${weight} KG.`);
+    issues.push(remark("audit_zone_no_rate", { zone: zoneCode, weight }));
     return { expectedFreight: 0, expectedCharges: 0 };
   }
 
@@ -244,7 +245,7 @@ const auditPartLoad = async ({ contract, row, destination, charges }, issues, no
     expectedFreight: roundAmount(rate * weight),
     freightTolerance: weight * RATE_ROUNDING_PER_KG,
     expectedCharges: expectedOda + expectedDocket + expectedFov,
-    rateNote: `${weight} KG x ${formatAmount(rate)} / KG (zone ${zoneCode})`,
+    rateNote: remark("rate_note_zone", { weight, rate: formatAmount(rate), zone: zoneCode }),
   };
 };
 
@@ -279,7 +280,7 @@ const computeTypedContractAudit = async (row, transaction) => {
       ...base,
       hasContractMatchFailure: true,
       finalAuditDecision: VERIFICATION_STATUS_DISCREPANCY,
-      auditRemarks: `No active ${CONTRACT_TYPE_LABELS[row.contractType]} contract found for vendor with PAN '${row.extractedPAN}'.`,
+      auditRemarks: remark("audit_no_contract", { contractType: CONTRACT_TYPE_LABELS[row.contractType], pan: row.extractedPAN }),
       variance: 0,
     };
   }
@@ -293,14 +294,14 @@ const computeTypedContractAudit = async (row, transaction) => {
   const expectedCharges = result.expectedCharges || 0;
   const freightLimit = expectedFreight + AMOUNT_TOLERANCE + (result.freightTolerance || 0);
   if (!issues.length && row.freightCharge > freightLimit) {
-    issues.push(`Freight billed ${formatAmount(row.freightCharge)} against contract ${formatAmount(expectedFreight)} [${result.rateNote}].`);
+    issues.push(remark("audit_freight_above_contract", { billedAmount: formatAmount(row.freightCharge), contractAmount: formatAmount(expectedFreight), rateNote: result.rateNote }));
   }
 
   const variance = roundAmount(row.freightCharge + billedContractCharges(row) - expectedFreight - expectedCharges);
   const passed = !issues.length;
   const auditRemarks = passed
-    ? [`Verification passed against contract freight of ${formatAmount(expectedFreight)} [${result.rateNote}].`, ...notes].join(" ")
-    : [`Discrepancy detected! ${issues.join(" ")}`, ...notes].join(" ");
+    ? remark("audit_passed_typed", { expectedAmount: formatAmount(expectedFreight), rateNote: result.rateNote, notes: notes.join(" ") })
+    : remark("audit_discrepancy_typed", { issues: issues.join(" "), notes: notes.join(" ") });
 
   return {
     ...base,

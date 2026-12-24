@@ -67,7 +67,7 @@ const ReportTable = ({ columns, rows, allRows, filters, onFilterChange, sort, on
   };
 
   return (
-    <Paper sx={{ borderRadius: 3, overflow: "hidden", border: "1px solid", borderColor: "divider" }} elevation={0}>
+    <Paper sx={{ borderRadius: 1.5, overflow: "hidden", border: "1px solid", borderColor: "divider" }} elevation={0}>
       <TableContainer sx={{ maxHeight: "calc(100vh - 360px)", minHeight: 320 }}>
         <Table stickyHeader size="small">
           <TableHead>

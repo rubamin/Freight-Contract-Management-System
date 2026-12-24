@@ -10,7 +10,7 @@ const {
 } = require("../models");
 const { comparePassword, hashPassword } = require("../helpers/bcrpt");
 const { sanitizeUser } = require("../utils/userSanitizer");
-const { USER_CHILD_TABLES } = require("../constants/databaseMaintenance");
+const { USER_CHILD_TABLES } = require("../constants/dataTools");
 const { isForeignKeyReferenceError } = require("../utils/dbErrorHelper");
 const { writeAuditLog } = require("./crud.service");
 const { HttpError } = require("../utils/httpError");

@@ -1,19 +1,15 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { 
   Box, 
-  Grid, 
   IconButton, 
-  Button
+  Button,
+  Paper
 } from "@mui/material";
 import {
   Add,
   Edit,
   Delete,
   Visibility,
-  Business,
-  CheckCircle,
-  Cancel,
-  TrendingUp,
   CloudUpload
 } from "@mui/icons-material";
 import { useDispatch, useSelector } from "react-redux";
@@ -29,7 +25,6 @@ import usePermissions from "../../hooks/usePermissions";
 import LoadingOverlay from "../../components/common/LoadingOverlay";
 import DeleteDialog from "../../components/common/DeleteDialog";
 import PageHeader from "../../components/common/PageHeader";
-import StatCard from "../../components/common/StatCard";
 import PageCard from "../../components/common/PageCard";
 import SearchPanel from "../../components/common/SearchPanel";
 import StatusChip from "../../components/common/StatusChip";
@@ -215,43 +210,6 @@ const VendorList = () => {
     }
   };
 
-  /* Calculated memoized real-time Dashboard Counters metrics */
-  const statistics = useMemo(() => {
-    const active = vendors.filter((v) => v.IsActive).length;
-    const inactive = vendors.filter((v) => !v.IsActive).length;
-
-    return [
-      {
-        title: "Total Vendors",
-        value: totalRecords,
-        subtitle: "Registered Vendors",
-        icon: <Business />,
-        color: "primary",
-      },
-      {
-        title: "Active Vendors",
-        value: active,
-        subtitle: "Currently Active",
-        icon: <CheckCircle />,
-        color: "success",
-      },
-      {
-        title: "Inactive Vendors",
-        value: inactive,
-        subtitle: "Inactive Vendors",
-        icon: <Cancel />,
-        color: "error",
-      },
-      {
-        title: "Current Page",
-        value: vendors.length,
-        subtitle: "Loaded Records",
-        icon: <TrendingUp />,
-        color: "warning",
-      },
-    ];
-  }, [vendors, totalRecords]);
-
   /* Column Structural Layout mapping properties schema */
   const columns = [
     {
@@ -346,9 +304,8 @@ const VendorList = () => {
         boxSizing: "border-box"
       }}
     >
-      {/* Top Banner Navigation Action Header block */}
-      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", mb: 3 }}>
-        <PageHeader 
+      {/* Header with Add Vendor - same layout as the other masters */}
+      <PageHeader 
           title="Vendor Master"
           subtitle="Manage all vendor records from a single place."
           breadcrumbs={[
@@ -361,42 +318,11 @@ const VendorList = () => {
           onButtonClick={() => navigate("/vendors/add")}
         />
 
-        <Button
-          variant="contained"
-          color="success"
-          startIcon={<CloudUpload />}
-          onClick={() => setUploadModalOpen(true)}
-          sx={{ textTransform: "none", fontWeight: 600, borderRadius: 2, px: 2.5 }}
-        >
-          Bulk Upload
-        </Button>
-      </Box>
 
-      {/* Statistics Cards Grid View Block */}
-      <Grid 
-        container 
-        spacing={3} 
-        sx={{ 
-          mb: 3, 
-          width: "100% !important", 
-          "& .MuiGrid-item": { display: "flex" }
-        }}
-      >
-        {statistics.map((item) => (
-          <Grid size={{ xs: 12, sm: 6, md: 3 }} key={item.title} sx={{ pl: "0px !important", pr: 2, pb: 1 }}>
-            <StatCard
-              title={item.title}
-              value={item.value}
-              subtitle={item.subtitle}
-              icon={item.icon}
-              color={item.color}
-            />
-          </Grid>
-        ))}
-      </Grid>
-
-      {/* Global Search and Query operations filter controller panel */}
+      {/* Search + Bulk Upload, same as Destination Master */}
+      <Paper sx={{ p: 2, mb: 2 }}>
       <SearchPanel
+        sx={{ mb: 0 }}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Search Vendor Name, Vendor Code, PAN, Mobile or Email..."
@@ -412,7 +338,17 @@ const VendorList = () => {
           )
         }
         onFilter={() => setShowFilters((prev) => !prev)}
-      />
+      >
+        <Button
+          variant="outlined"
+          startIcon={<CloudUpload />}
+          sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+          onClick={() => setUploadModalOpen(true)}
+        >
+          Bulk Upload
+        </Button>
+      </SearchPanel>
+      </Paper>
 
       {/* Filters context expansion container wrapper panel node */}
       <FilterPanel open={showFilters} onApply={() => {}} onReset={() => {}}>
@@ -423,7 +359,7 @@ const VendorList = () => {
       <PageCard
         sx={{
           width: "100%",
-          borderRadius: 4,
+          borderRadius: 1.5,
           overflow: "hidden",
           p: 0,
         }}

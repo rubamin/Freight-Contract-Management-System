@@ -16,14 +16,12 @@ import {
 } from '@mui/material';
 import PhotoCamera from '@mui/icons-material/PhotoCamera';
 import SaveIcon from '@mui/icons-material/Save';
-import StorageIcon from '@mui/icons-material/Storage';
 import { useDispatch, useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 import { fetchProfile } from '../../redux/slices/authSlice';
 import * as userService from '../../services/userService';
 import { SERVER_ORIGIN } from '../../constants/appConfig';
-import usePermissions from '../../hooks/usePermissions';
-import UpdateDatabaseDialog from './UpdateDatabaseDialog';
+import PageHeader from '../../components/common/PageHeader';
 import { UPLOAD_RULES, findUploadRuleViolation } from '../../constants/uploadRules';
 import UploadRequirementsHint from '../../components/common/UploadRequirementsHint';
 import ChangePasswordCard, { CHANGE_PASSWORD_ANCHOR } from '../../components/auth/ChangePasswordCard';
@@ -37,8 +35,6 @@ export default function Profile() {
     const dispatch = useDispatch();
     const { user } = useSelector((state) => state.auth);
     const fileInputRef = useRef(null);
-    const { isAdmin } = usePermissions();
-    const [updateDatabaseOpen, setUpdateDatabaseOpen] = useState(false);
 
     const [formData, setFormData] = useState({
         FullName: user?.FullName || '',
@@ -110,24 +106,16 @@ export default function Profile() {
     };
 
     return (
-        <Box sx={{ maxWidth: 800, mx: 'auto' }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-                <Typography variant="h5" sx={{ fontWeight: 700 }}>My Profile</Typography>
-                {isAdmin && (
-                    <Button
-                        variant="outlined"
-                        color="error"
-                        startIcon={<StorageIcon />}
-                        onClick={() => setUpdateDatabaseOpen(true)}
-                    >
-                        Update Database
-                    </Button>
-                )}
-            </Box>
+        <Box sx={{ maxWidth: 900, mx: 'auto' }}>
+            <PageHeader
+                title="My Profile"
+                subtitle="Your personal details, photo and password"
+                breadcrumbs={[{ label: 'My Profile' }]}
+            />
 
             {/* --- PROFILE DETAILS CARD --- */}
             <Card sx={{ mb: 3 }}>
-                <CardContent sx={{ p: 4 }}>
+                <CardContent sx={{ p: { xs: 2, md: 3 } }}>
                     <form onSubmit={handleSaveProfile}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, mb: 3 }}>
                             <Box sx={{ position: 'relative' }}>
@@ -223,13 +211,6 @@ export default function Profile() {
 
             {/* --- CHANGE PASSWORD CARD --- */}
             <ChangePasswordCard />
-
-            {isAdmin && (
-                <UpdateDatabaseDialog
-                    open={updateDatabaseOpen}
-                    onClose={() => setUpdateDatabaseOpen(false)}
-                />
-            )}
 
             <Snackbar
                 open={snackbar.open}

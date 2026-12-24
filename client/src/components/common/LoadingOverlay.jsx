@@ -24,7 +24,7 @@ const LoadingOverlay = ({
         elevation={0}
         sx={{
           p: 5,
-          borderRadius: 4,
+          borderRadius: 1.5,
           textAlign: "center",
           minWidth: 260,
         }}

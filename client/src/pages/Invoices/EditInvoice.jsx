@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
     Box,
     Typography,
@@ -40,8 +40,10 @@ import useContractDestinations, { getDestinationPlaceholder } from '../../hooks/
 import { MAX_SO_NUMBER_LENGTH, MIN_FREIGHT_CHARGE, MIN_FREIGHT_CHARGE_MESSAGE, SO_NUMBER_LABEL, isFreightChargeTooLow } from '../../constants/invoiceRules';
 import { compressImageFile } from '../../utils/compressImage';
 import { serializeEditDraft, restoreEditDraftRows } from '../../utils/invoiceDraft';
-import { getInvoiceDraft, saveInvoiceDraft, deleteInvoiceDraft, downloadInvoiceDraftFile } from '../../services/invoiceDraftService';
-import { DRAFT_ID_QUERY_PARAM } from '../../constants/invoiceDrafts';
+import { getInvoiceDraft, deleteInvoiceDraft, downloadInvoiceDraftFile } from '../../services/invoiceDraftService';
+import { DRAFT_ID_QUERY_PARAM, DRAFT_PAGE_PATHS, DRAFT_TYPES } from '../../constants/invoiceDrafts';
+import useDraftAutosave, { readLocalDraft, resolveDraftRestore } from '../../hooks/useDraftAutosave';
+import { DraftAutosaveIndicator, DraftConflictNotice, DraftRestoreNotice } from '../../components/invoiceForm/DraftAutosaveStatus';
 import ShareDraftDialog from '../../components/invoiceForm/ShareDraftDialog';
 import { getPartyLabelForContractType, getPartyListKey } from '../../constants/partyTypes';
 import { REMARK_MAX_LENGTH, USER_REMARKS_LABEL, SYSTEM_REMARKS_LABEL } from '../../constants/remarks';
@@ -162,6 +164,14 @@ const applyDraftRow = (freshRow, draftRows) => {
     return { ...merged, pendingUploads: draftRow.pendingUploads.slice(0, getEmptyDocSlots(merged).length) };
 };
 
+// Local auto-save copy of one set of invoices being edited.
+const editAutosaveScope = (invoiceIds) =>
+    `${DRAFT_TYPES.EDIT}:${[...new Set(invoiceIds.map(Number))].sort((a, b) => a - b).join(',')}`;
+
+const describeMissingFiles = (names) => (names.length
+    ? ` Please attach again: ${names.join(', ')} (picked just before the page closed, not uploaded yet).`
+    : '');
+
 const DOC_SLOT_FIELDS = [
     { slot: 'doc1', label: 'Supporting Doc 1' },
     { slot: 'doc2', label: 'Supporting Doc 2' },
@@ -192,6 +202,22 @@ export default function EditInvoice() {
     const [currentDraftId, setCurrentDraftId] = useState(null);
     const [isSavingDraft, setIsSavingDraft] = useState(false);
     const [shareDraftId, setShareDraftId] = useState(null);
+    // Auto-save: what this page edits (known once loaded), the notice shown
+    // when unsaved changes of an earlier visit were restored, and the rows
+    // as saved on the invoices (for Discard).
+    const [autosaveScope, setAutosaveScope] = useState(null);
+    const [restoreNotice, setRestoreNotice] = useState(null);
+    const [isDiscarding, setIsDiscarding] = useState(false);
+    const savedRowsRef = useRef([]);
+
+    const autosave = useDraftAutosave({
+        scope: autosaveScope,
+        ready: !loading && !loadError && rows.length > 0,
+        state: rows,
+        isMeaningful: rows.length > 0,
+        serialize: ({ draftId, jsonOnly }) => serializeEditDraft(rows, { draftId, jsonOnly }),
+        onDraftIdChange: setCurrentDraftId
+    });
 
     // Destination options of each row come from its vendor's active
     // contract of the row's type, not the whole Destination Master.
@@ -218,17 +244,42 @@ export default function EditInvoice() {
     useEffect(() => {
         let isMounted = true;
 
-        // The invoice ids to open and, for a draft, its saved rows.
+        // The invoice ids to open and, for a draft (opened on purpose, or the
+        // unsaved changes of an earlier visit to the same invoices), its rows.
         const loadDraftOrSelection = async () => {
-            if (!requestedDraftId) return { idsToLoad: invoiceIds, draftRows: null };
-            const draft = await getInvoiceDraft(requestedDraftId);
-            const draftRows = await restoreEditDraftRows({
-                rows: draft.page?.rows,
-                fileIndex: draft.files,
-                downloadFile: (fileKey) => downloadInvoiceDraftFile(requestedDraftId, fileKey)
-            });
-            if (isMounted) setCurrentDraftId(Number(requestedDraftId));
-            return { idsToLoad: draft.page?.invoiceIds || [], draftRows };
+            const serverDraft = requestedDraftId ? await getInvoiceDraft(requestedDraftId) : null;
+            const idsToLoad = serverDraft ? serverDraft.page?.invoiceIds || [] : invoiceIds;
+            const scope = idsToLoad.length ? editAutosaveScope(idsToLoad) : null;
+            const local = readLocalDraft(scope);
+            const restored = serverDraft || local
+                ? await resolveDraftRestore({ local, requestedDraftId, serverDraft }).catch((error) => {
+                    if (requestedDraftId) throw error;
+                    return null;
+                })
+                : null;
+            const draftRows = restored
+                ? await restoreEditDraftRows({
+                    rows: restored.page?.rows,
+                    fileIndex: restored.fileIndex,
+                    downloadFile: (fileKey) => downloadInvoiceDraftFile(restored.fileDraftId, fileKey),
+                    draftId: restored.fileDraftId
+                })
+                : null;
+            return { idsToLoad, draftRows, restored, scope };
+        };
+
+        const showRestoreOutcome = (restored) => {
+            if (!restored) return;
+            const missing = describeMissingFiles(restored.missingFiles);
+            if (restored.serverWasNewer) {
+                setRestoreNotice({ severity: 'warning', message: `This draft was changed by someone else after your last edit on this computer, so their newer version is shown.${missing}` });
+            } else if (!requestedDraftId) {
+                setRestoreNotice({ severity: 'info', canDiscard: true, message: `Your unsaved changes to these invoice(s) were restored. Nothing is sent for approval until you click Save Changes.${missing}` });
+            } else if (restored.source === 'local') {
+                setRestoreNotice({ severity: 'info', message: `Draft opened with your latest changes that were not saved yet.${missing}` });
+            } else if (missing) {
+                setRestoreNotice({ severity: 'warning', message: missing.trim() });
+            }
         };
 
         const fetchEverything = async () => {
@@ -242,7 +293,7 @@ export default function EditInvoice() {
                 }
                 return;
             }
-            const { idsToLoad, draftRows } = selection;
+            const { idsToLoad, draftRows, restored, scope } = selection;
             if (!idsToLoad.length) {
                 setLoadError('No invoices were selected to edit.');
                 setLoading(false);
@@ -317,10 +368,18 @@ export default function EditInvoice() {
 
                 if (!isMounted) return;
 
-                const fetchedRows = results.filter(Boolean).map(mapInvoiceToRow).map(row => (draftRows ? applyDraftRow(row, draftRows) : row));
+                const savedRows = results.filter(Boolean).map(mapInvoiceToRow);
+                savedRowsRef.current = savedRows;
+                // Rows removed from the page before it closed stay removed.
+                const draftIds = restored?.page?.invoiceIds ? new Set(restored.page.invoiceIds.map(Number)) : null;
+                const fetchedRows = (draftIds ? savedRows.filter(row => draftIds.has(Number(row.invoiceId))) : savedRows)
+                    .map(row => (draftRows ? applyDraftRow(row, draftRows) : row));
                 if (fetchedRows.length === 0) {
                     setLoadError('Could not load the selected invoice(s). They may have been removed.');
                 } else {
+                    autosave.adopt(restored || {});
+                    setAutosaveScope(scope);
+                    showRestoreOutcome(restored);
                     setRows(fetchedRows);
                     setSelectedCell({ rowId: fetchedRows[0].id, field: 'gstNo' });
                     if (fetchedRows.length < idsToLoad.length) {
@@ -590,6 +649,9 @@ export default function EditInvoice() {
         }
 
         setIsSubmitting(true);
+        // No auto-save while submitting; waits for a save already running.
+        const draftId = await autosave.beginSubmit();
+        let submitted = false;
         try {
             const payloadRows = rows.map((r) => ({
                 invoiceId: r.invoiceId,
@@ -639,8 +701,11 @@ export default function EditInvoice() {
             const result = await response.json();
 
             if (response.ok) {
-                // The changes are saved, so the draft they came from is done.
-                if (currentDraftId) await deleteInvoiceDraft(currentDraftId).catch(() => null);
+                // The changes are saved, so the draft they came from is done
+                // and this page is never auto-saved again.
+                submitted = true;
+                autosave.endSubmit(true);
+                if (draftId) await deleteInvoiceDraft(draftId).catch(() => null);
                 setSnackbar({ open: true, message: result.message || 'Invoice(s) updated successfully!', severity: 'success' });
                 setTimeout(() => navigate('/invoices'), 1200);
             } else {
@@ -650,6 +715,7 @@ export default function EditInvoice() {
             console.error('Update submission error:', error);
             setSnackbar({ open: true, message: 'Network or server error while saving changes.', severity: 'error' });
         } finally {
+            if (!submitted) autosave.endSubmit(false);
             setIsSubmitting(false);
         }
     };
@@ -659,11 +725,8 @@ export default function EditInvoice() {
     const saveEditDraft = async () => {
         setIsSavingDraft(true);
         try {
-            const { draft, files } = serializeEditDraft(rows);
-            const saved = await saveInvoiceDraft({ draftId: currentDraftId, draft, files });
-            const savedDraftId = saved?.DraftID || currentDraftId;
-            setCurrentDraftId(savedDraftId);
-            return savedDraftId;
+            const saved = await autosave.saveNow();
+            return saved?.DraftID || autosave.getDraftId();
         } catch (error) {
             setSnackbar({ open: true, message: error?.response?.data?.message || 'Failed to save the draft.', severity: 'error' });
             return null;
@@ -689,37 +752,76 @@ export default function EditInvoice() {
         setSnackbar({ open: true, message, severity: 'success' });
     };
 
+    // Restore notice "Discard": back to the invoices as they are saved. A
+    // draft auto-save created is deleted.
+    const handleDiscardRestored = async () => {
+        setIsDiscarding(true);
+        try {
+            const { deleted } = await autosave.discard();
+            setRestoreNotice(null);
+            setRows(savedRowsRef.current);
+            setShowErrors(false);
+            setSnackbar({ open: true, message: deleted ? 'Your restored changes were discarded.' : 'Your restored changes were discarded. The saved draft is still in Saved Drafts.', severity: 'success' });
+        } finally {
+            setIsDiscarding(false);
+        }
+    };
+
+    // Someone else saved this shared draft meanwhile.
+    const handleConflictReload = () => {
+        if (currentDraftId) window.location.assign(`${DRAFT_PAGE_PATHS[DRAFT_TYPES.EDIT]}?${DRAFT_ID_QUERY_PARAM}=${currentDraftId}`);
+    };
+    const handleConflictKeepCopy = async () => {
+        await autosave.resolveConflict('copy');
+        setSnackbar({ open: true, message: 'Your changes are saved as a new draft of your own.', severity: 'success' });
+    };
+    const handleConflictOverwrite = async () => {
+        await autosave.resolveConflict('overwrite');
+        setSnackbar({ open: true, message: 'The draft was saved with your changes.', severity: 'success' });
+    };
+
     const rowCountLabel = useMemo(() => (
         rows.length === 1 ? 'Editing 1 invoice' : `Editing ${rows.length} invoices`
     ), [rows.length]);
 
     return (
         <LocalizationProvider dateAdapter={AdapterDayjs}>
-        <Box sx={{ p: { xs: 1.5, md: 2 }, backgroundColor: '#f0f2f5', minHeight: '100vh', fontFamily: 'Inter, sans-serif' }}>
+        <Box sx={{ p: { xs: 1.5, md: 2 }, minHeight: '100%' }}>
             {/* Header Title */}
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5, flexWrap: 'wrap', gap: 1.5 }}>
-                <Typography variant="h5" sx={{ fontWeight: 700, color: '#1f2937', display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                <Typography variant="h5" sx={{ fontWeight: 700, color: 'text.primary', display: 'flex', alignItems: 'center', gap: 1.5, borderLeft: '4px solid', borderColor: 'secondary.main', pl: 1.5 }}>
                     <GridOnIcon sx={{ color: '#107c41' }} /> Edit Invoice{rows.length > 1 ? 's' : ''} — Lightning Excel Sheet
                 </Typography>
-                <Button
-                    component={RouterLink}
-                    to="/invoices"
-                    variant="outlined"
-                    startIcon={<ArrowBackIcon />}
-                    sx={{ textTransform: 'none', fontWeight: 600 }}
-                >
-                    Back to Invoice List
-                </Button>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                    <DraftAutosaveIndicator status={autosave.status} />
+                    <Button
+                        component={RouterLink}
+                        to="/invoices"
+                        variant="outlined"
+                        startIcon={<ArrowBackIcon />}
+                        sx={{ textTransform: 'none', fontWeight: 600 }}
+                    >
+                        Back to Invoice List
+                    </Button>
+                </Box>
             </Box>
 
+            <DraftRestoreNotice notice={restoreNotice} onDiscard={handleDiscardRestored} onClose={() => setRestoreNotice(null)} discarding={isDiscarding} />
+            <DraftConflictNotice
+                conflict={autosave.conflict}
+                onReload={handleConflictReload}
+                onKeepCopy={handleConflictKeepCopy}
+                onOverwrite={handleConflictOverwrite}
+            />
+
             {loading ? (
-                <Card variant="outlined" sx={{ borderRadius: 3, maxWidth: 500, mx: 'auto' }}>
+                <Card variant="outlined" sx={{ borderRadius: 1.5, maxWidth: 500, mx: 'auto' }}>
                     <CardContent sx={{ p: 4, textAlign: 'center' }}>
                         <Typography>Loading selected invoice(s)...</Typography>
                     </CardContent>
                 </Card>
             ) : loadError ? (
-                <Card variant="outlined" sx={{ borderRadius: 3, maxWidth: 500, mx: 'auto' }}>
+                <Card variant="outlined" sx={{ borderRadius: 1.5, maxWidth: 500, mx: 'auto' }}>
                     <CardContent sx={{ p: 4, textAlign: 'center' }}>
                         <Alert severity="error" sx={{ mb: 2 }}>{loadError}</Alert>
                         <Button component={RouterLink} to="/invoices" variant="contained" startIcon={<ArrowBackIcon />}>
@@ -730,7 +832,7 @@ export default function EditInvoice() {
             ) : (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                     {/* Toolbar Ribbon */}
-                    <Card variant="outlined" sx={{ borderRadius: 2, backgroundColor: '#ffffff', border: '1px solid #d1d5db' }}>
+                    <Card variant="outlined" sx={{ borderRadius: 1.5, backgroundColor: '#ffffff', border: '1px solid #d1d5db' }}>
                         <CardContent sx={{ p: '6px 16px !important', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                                 <Typography variant="body2" sx={{ color: '#4b5563', fontWeight: 600 }}>
@@ -754,9 +856,9 @@ export default function EditInvoice() {
                             const partyLabel = getPartyLabelForContractType(row.contractType);
 
                             return (
-                                <Card key={row.id} variant="outlined" sx={{ borderRadius: 2, backgroundColor: '#ffffff', border: selectedCell.rowId === row.id ? '1px solid #107c41' : '1px solid #d1d5db' }}>
+                                <Card key={row.id} variant="outlined" sx={{ borderRadius: 1.5, backgroundColor: '#ffffff', border: selectedCell.rowId === row.id ? '1px solid #107c41' : '1px solid #d1d5db' }}>
                                     {/* Card header: invoice number, contract type, total, pre-approval, remove */}
-                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, px: 1.5, py: 0.25, backgroundColor: '#f9fafb', borderBottom: '1px solid #e5e7eb', borderRadius: '8px 8px 0 0' }}>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, px: 1.5, py: 0.25, backgroundColor: '#f9fafb', borderBottom: '1px solid #e5e7eb', borderRadius: '6px 6px 0 0' }}>
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                                             <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#111827' }}>Invoice #{index + 1}</Typography>
                                             <Chip size="small" color="success" variant="outlined" label={getContractTypeLabel(row.contractType)} />
@@ -931,14 +1033,14 @@ export default function EditInvoice() {
 
                     {/* Action Buttons */}
                     <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, flexWrap: 'wrap' }}>
-                        <Button component={RouterLink} to="/invoices" variant="outlined" sx={{ textTransform: 'none', px: 3, borderRadius: 2, fontWeight: 600, borderColor: '#d1d5db', color: '#374151' }}>Cancel</Button>
-                        <Button variant="outlined" startIcon={<SaveAsIcon />} onClick={handleSaveDraft} disabled={isSavingDraft || isSubmitting || rows.length === 0} sx={{ textTransform: 'none', px: 3, borderRadius: 2, fontWeight: 600, borderColor: '#107c41', color: '#107c41' }}>
+                        <Button component={RouterLink} to="/invoices" variant="outlined" sx={{ textTransform: 'none', px: 3, borderRadius: 1.5, fontWeight: 600, borderColor: '#d1d5db', color: '#374151' }}>Cancel</Button>
+                        <Button variant="outlined" startIcon={<SaveAsIcon />} onClick={handleSaveDraft} disabled={isSavingDraft || isSubmitting || rows.length === 0} sx={{ textTransform: 'none', px: 3, borderRadius: 1.5, fontWeight: 600, borderColor: '#107c41', color: '#107c41' }}>
                             {isSavingDraft ? 'Saving Draft...' : 'Save Draft'}
                         </Button>
-                        <Button variant="outlined" startIcon={<ShareIcon />} onClick={handleSaveAndShareDraft} disabled={isSavingDraft || isSubmitting || rows.length === 0} sx={{ textTransform: 'none', px: 3, borderRadius: 2, fontWeight: 600, borderColor: '#2563eb', color: '#2563eb' }}>
+                        <Button variant="outlined" startIcon={<ShareIcon />} onClick={handleSaveAndShareDraft} disabled={isSavingDraft || isSubmitting || rows.length === 0} sx={{ textTransform: 'none', px: 3, borderRadius: 1.5, fontWeight: 600, borderColor: '#2563eb', color: '#2563eb' }}>
                             Save &amp; Share
                         </Button>
-                        <Button variant="contained" startIcon={<SaveIcon />} onClick={handleSaveChanges} disabled={isSubmitting || isSavingDraft || rows.length === 0} sx={{ textTransform: 'none', px: 4, py: 1.2, fontWeight: 700, borderRadius: 2, backgroundColor: '#107c41', '&:hover': { backgroundColor: '#0b5c31' }, boxShadow: 'none' }}>
+                        <Button variant="contained" startIcon={<SaveIcon />} onClick={handleSaveChanges} disabled={isSubmitting || isSavingDraft || rows.length === 0} sx={{ textTransform: 'none', px: 4, py: 1.2, fontWeight: 700, borderRadius: 1.5, backgroundColor: '#107c41', '&:hover': { backgroundColor: '#0b5c31' }, boxShadow: 'none' }}>
                             {isSubmitting ? 'Saving Changes...' : 'Save Changes'}
                         </Button>
                     </Box>

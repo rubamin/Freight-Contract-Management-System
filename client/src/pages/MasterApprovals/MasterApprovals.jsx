@@ -133,7 +133,7 @@ function MasterApprovalsPage({ isApprover, isAdmin }) {
         <SummaryCard label="My rejected" value={summary.myRejected} icon={<Cancel />} color="error" />
       </Box>
 
-      <Paper sx={{ mb: 2, px: 2, py: 1, borderRadius: 3, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1.5 }}>
+      <Paper sx={{ mb: 2, px: 2, py: 1, borderRadius: 1.5, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1.5 }}>
         <Tabs value={view} onChange={(e, value) => setView(value)}>
           {isApprover && <Tab value={MASTER_REQUEST_VIEWS.WAITING} label={`Waiting for me (${summary.waitingForMe})`} sx={{ textTransform: "none", fontWeight: 600 }} />}
           <Tab value={MASTER_REQUEST_VIEWS.MINE} label="My requests" sx={{ textTransform: "none", fontWeight: 600 }} />
@@ -159,7 +159,7 @@ function MasterApprovalsPage({ isApprover, isAdmin }) {
         </Stack>
       </Paper>
 
-      <Paper sx={{ width: "100%", overflow: "hidden", borderRadius: 3 }}>
+      <Paper sx={{ width: "100%", overflow: "hidden", borderRadius: 1.5 }}>
         <TableContainer sx={{ maxHeight: 640 }}>
           <Table stickyHeader size="small">
             <TableHead>

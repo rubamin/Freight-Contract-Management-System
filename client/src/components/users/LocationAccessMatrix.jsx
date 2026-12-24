@@ -107,7 +107,7 @@ const LocationAccessMatrix = ({ hierarchy, value, onChange }) => {
         </Stack>
       </Stack>
 
-      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2, maxHeight: 520 }}>
+      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 1.5, maxHeight: 520 }}>
         <Table size="small" stickyHeader>
           <TableHead>
             <TableRow>

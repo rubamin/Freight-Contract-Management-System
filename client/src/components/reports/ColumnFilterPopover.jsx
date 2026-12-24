@@ -89,7 +89,7 @@ const ColumnFilterPopover = ({ anchorEl, column, filter, options, onApply, onClo
       anchorEl={anchorEl}
       onClose={onClose}
       anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-      slotProps={{ paper: { sx: { borderRadius: 2, mt: 0.5 } } }}
+      slotProps={{ paper: { sx: { borderRadius: 1.5, mt: 0.5 } } }}
     >
       <Box sx={{ p: 2, display: "flex", flexDirection: "column", gap: 1.5, maxWidth: 420 }}>
         <Typography variant="subtitle2" fontWeight={700}>Filter: {column.header}</Typography>

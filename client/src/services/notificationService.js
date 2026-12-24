@@ -1,7 +1,7 @@
 import api from "./api";
 
-// params: { scope?: "mine" | "all" } - "all" is honoured for admins only.
-export const getRecentNotifications = (params) => api.get("/notifications", { params });
+// Returns only the logged-in user's own notifications.
+export const getRecentNotifications = () => api.get("/notifications");
 
 export const deleteNotification = (notificationId) => api.delete(`/notifications/${notificationId}`);
 

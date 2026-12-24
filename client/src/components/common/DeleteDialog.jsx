@@ -31,7 +31,7 @@ const DeleteDialog = ({
       maxWidth="xs"
       PaperProps={{
         sx: {
-          borderRadius: 4,
+          borderRadius: 1.5,
         },
       }}
     >

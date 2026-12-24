@@ -4,14 +4,15 @@ import {
   Avatar,
   Box,
   Button,
+  Chip,
   MenuItem,
   Paper,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
-import { Save, Person, Security, AccountTree } from "@mui/icons-material";
-import { useNavigate, useParams } from "react-router-dom";
+import { Save, Person, Security, AccountTree, FactCheck } from "@mui/icons-material";
+import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 
 import PageHeader from "../../components/common/PageHeader";
 import AppSnackbar from "../../components/common/AppSnackbar";
@@ -22,6 +23,8 @@ import api from "../../services/api";
 import * as userService from "../../services/userService";
 import { MODULE_KEYS } from "../../constants/modules";
 import { NO_ACCESS } from "../../utils/accessMatrix";
+import { getUserApprovalRoles } from "../../services/approvalMatrixService";
+import { APPROVAL_MATRIX_PATH, MATRIX_ROLE_LABELS, formatProfitCenter } from "../../constants/approvalMatrix";
 
 const MODULE_LIST = Object.values(MODULE_KEYS);
 const EMPTY_HIERARCHY = { companies: [], sbus: [], plants: [], locations: [] };
@@ -42,7 +45,7 @@ const toLocationPayload = (locationGrants) =>
     .map(([locationId, flags]) => ({ locationId: Number(locationId), ...flags }));
 
 const Section = ({ icon, title, subtitle, children }) => (
-  <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 3, border: "1px solid", borderColor: "divider" }}>
+  <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 1.5, border: "1px solid", borderColor: "divider" }}>
     <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 2.5 }}>
       <Avatar sx={{ bgcolor: "rgba(30,58,138,0.1)", color: "primary.main" }}>{icon}</Avatar>
       <Box>
@@ -73,6 +76,7 @@ const UserForm = () => {
   });
   const [modulePermissions, setModulePermissions] = useState(EMPTY_MODULE_PERMISSIONS);
   const [locationGrants, setLocationGrants] = useState({});
+  const [approvalRoles, setApprovalRoles] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [snackbar, setSnackbar] = useState({ open: false, severity: "success", message: "" });
@@ -82,7 +86,9 @@ const UserForm = () => {
       try {
         const [rolesRes, hierarchyRes] = await Promise.all([userService.listRoles(), api.get("/settings/metadata")]);
         setRoles(rolesRes.data.data || []);
-        setHierarchy({ ...EMPTY_HIERARCHY, ...(hierarchyRes.data?.data || {}) });
+        const hierarchyData = { ...EMPTY_HIERARCHY, ...(hierarchyRes.data?.data || {}) };
+        // Show the profit center code next to each location name.
+        setHierarchy({ ...hierarchyData, locations: hierarchyData.locations.map((location) => ({ ...location, LocationName: formatProfitCenter(location) })) });
 
         if (isEdit) {
           const [userRes, permissionsRes] = await Promise.all([
@@ -100,6 +106,7 @@ const UserForm = () => {
           const permissions = permissionsRes.data.data;
           setModulePermissions(toModuleState(permissions.modulePermissions));
           setLocationGrants(toLocationState(permissions.locationAccess));
+          getUserApprovalRoles(id).then(setApprovalRoles).catch(() => setApprovalRoles(null));
         }
       } catch (err) {
         setSnackbar({
@@ -194,6 +201,38 @@ const UserForm = () => {
         <ModulePermissionMatrix moduleKeys={MODULE_LIST} value={modulePermissions} onChange={setModulePermissions} />
       </Section>
 
+      {isEdit && approvalRoles && (
+        <Section icon={<FactCheck />} title="Approval Matrix Roles" subtitle="Where this user processes, approves or books bills. Change these in the Approval Matrix - it also grants the matching invoice access.">
+          {approvalRoles.matrix.length === 0 && approvalRoles.accounts.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">Not in the Approval Matrix.</Typography>
+          ) : (
+            <Stack spacing={1.5}>
+              {approvalRoles.matrix.length > 0 && (
+                <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
+                  {approvalRoles.matrix.map((row) => (
+                    <Chip
+                      key={`${row.role}-${row.division}-${row.section}`}
+                      size="small"
+                      color={row.role === "PROCESSOR" ? "default" : "primary"}
+                      variant="outlined"
+                      label={`${MATRIX_ROLE_LABELS[row.role] || row.role}: ${row.division} · ${row.sectionLabel}`}
+                    />
+                  ))}
+                </Stack>
+              )}
+              {approvalRoles.accounts.length > 0 && (
+                <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
+                  {approvalRoles.accounts.map((row) => (
+                    <Chip key={row.profitCenterCode || row.locationName} size="small" color="success" variant="outlined" label={`Accounts: ${formatProfitCenter(row)}`} />
+                  ))}
+                </Stack>
+              )}
+            </Stack>
+          )}
+          <Button component={RouterLink} to={APPROVAL_MATRIX_PATH} size="small" sx={{ mt: 1.5, textTransform: "none" }}>Open Approval Matrix</Button>
+        </Section>
+      )}
+
       <Section
         icon={<AccountTree />}
         title="Settings & Hierarchy Access"
@@ -204,7 +243,7 @@ const UserForm = () => {
 
       <Paper
         elevation={6}
-        sx={{ position: "sticky", bottom: 16, px: 2.5, py: 1.5, borderRadius: 3, display: "flex", justifyContent: "flex-end", gap: 1.5, zIndex: 2 }}
+        sx={{ position: "sticky", bottom: 16, px: 2.5, py: 1.5, borderRadius: 1.5, display: "flex", justifyContent: "flex-end", gap: 1.5, zIndex: 2 }}
       >
         <Button variant="outlined" onClick={() => navigate("/admin/users")} sx={{ textTransform: "none" }}>
           Cancel

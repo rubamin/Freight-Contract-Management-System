@@ -1,60 +1,52 @@
 import React from "react";
 import { Card, CardContent, Box, Typography, Avatar } from "@mui/material";
 
-const StatCard = ({ title, value, subtitle, icon, color = "primary" }) => {
-  // Theme configuration for standard operational status badges
-  const colorMap = {
-    primary: { bg: "#EEF2FF", text: "#1E40AF", iconBg: "#1E3A8A" },
-    success: { bg: "#F0FDF4", text: "#166534", iconBg: "#22C55E" },
-    error: { bg: "#FEF2F2", text: "#991B1B", iconBg: "#EF4444" },
-    warning: { bg: "#FFFBEB", text: "#92400E", iconBg: "#F59E0B" }
-  };
+// Accent per status; the left border and icon tile share it.
+const COLOR_MAP = {
+  primary: { accent: "#2563EB", soft: "#EFF6FF" },
+  success: { accent: "#16A34A", soft: "#ECFDF3" },
+  error: { accent: "#DC2626", soft: "#FEF2F2" },
+  warning: { accent: "#D97706", soft: "#FFFBEB" },
+  info: { accent: "#0369A1", soft: "#F0F9FF" },
+};
 
-  const currentTheme = colorMap[color] || colorMap.primary;
+const StatCard = ({ title, value, subtitle, icon, color = "primary" }) => {
+  const tone = COLOR_MAP[color] || COLOR_MAP.primary;
 
   return (
-    <Card 
+    <Card
       elevation={0}
-      sx={{ 
-        width: "100%", 
-        borderRadius: "24px", // Matches the soft curved borders 
-        border: "1px solid #E5E7EB",
-        backgroundColor: "#FFFFFF",
-        boxShadow: "0px 4px 20px rgba(0, 0, 0, 0.01)",
+      sx={{
+        width: "100%",
+        height: "100%",
+        borderLeft: `4px solid ${tone.accent}`,
       }}
     >
-      <CardContent sx={{ minWidth: "190px", p: 3, "&:last-child": { pb: 3 } }}>
-        {/* Layout Box container with flex styles properly wrapped inside sx */}
-        <Box 
-          sx={{ 
-            display: "flex", 
-            flexDirection: "column", 
-            alignItems: "flex-start", 
-            textAlign: "left" 
-          }}
-        >
-          {/* Big Highlighted Aggregation Counter Value */}
-          <Typography variant="h3" sx={{ fontWeight: 700, color: "#111827", mb: 0.5 }}>
+      <CardContent
+        sx={{
+          minWidth: 190,
+          p: 2.25,
+          "&:last-child": { pb: 2.25 },
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 2,
+        }}
+      >
+        <Box sx={{ minWidth: 0 }}>
+          {(subtitle || title) && (
+            <Typography variant="body2" sx={{ color: "text.secondary", fontWeight: 500, mb: 0.5 }} noWrap>
+              {subtitle || title}
+            </Typography>
+          )}
+          <Typography variant="h4" sx={{ fontWeight: 700, color: "text.primary", lineHeight: 1.2 }}>
             {value}
           </Typography>
-          
-          {/* Secondary Subtitle Labeling */}
-          <Typography variant="body2" sx={{ color: "#4B5563", fontWeight: 500, mb: 2 }}>
-            {subtitle}
-          </Typography>
-
-          {/* Icon Badge container matching exact layout structure */}
-          <Avatar
-            sx={{
-              bgcolor: currentTheme.iconBg, // Fill with main background accent directly
-              color: "#FFFFFF",
-              width: 44,
-              height: 44,
-            }}
-          >
-            {icon}
-          </Avatar>
         </Box>
+
+        <Avatar variant="rounded" sx={{ bgcolor: tone.soft, color: tone.accent, width: 46, height: 46, borderRadius: 1.5 }}>
+          {icon}
+        </Avatar>
       </CardContent>
     </Card>
   );

@@ -41,6 +41,8 @@ import { UPLOAD_RULES, findTotalSizeViolation, findUploadRuleViolation } from '.
 import { compressImageFile } from '../../utils/compressImage';
 import { DRAFT_ID_QUERY_PARAM, DRAFT_PAGE_PATHS, DRAFT_TYPES } from '../../constants/invoiceDrafts';
 import useInvoiceDrafts from '../../hooks/useInvoiceDrafts';
+import useDraftAutosave, { readLocalDraft, resolveDraftRestore } from '../../hooks/useDraftAutosave';
+import { DraftAutosaveIndicator, DraftConflictNotice, DraftRestoreNotice } from '../../components/invoiceForm/DraftAutosaveStatus';
 import UploadRequirementsHint from '../../components/common/UploadRequirementsHint';
 import { getSelectableApprovers } from '../../services/approvalWorkflowService';
 import { getPartyLabelForContractType, getPartyListKey, getPartyTypeForContractType } from '../../constants/partyTypes';
@@ -67,7 +69,6 @@ import {
 } from '../../utils/invoiceItems';
 import { serializeDraft, restoreDraftInvoices } from '../../utils/invoiceDraft';
 import {
-    getInvoiceDraft,
     saveInvoiceDraft,
     downloadInvoiceDraftFile
 } from '../../services/invoiceDraftService';
@@ -91,6 +92,13 @@ const FALLBACK_HIERARCHY = {
 };
 
 const apiErrorMessage = (error, fallback) => error?.response?.data?.message || fallback;
+
+// Local auto-save copy of this page (one unfinished Add Invoice per user).
+const AUTOSAVE_SCOPE = DRAFT_TYPES.ADD;
+
+const describeMissingFiles = (names) => (names.length
+    ? ` Please attach again: ${names.join(', ')} (picked just before the page closed, not uploaded yet).`
+    : '');
 
 const approverLabel = (user) => (user?.RoleName ? `${user.FullName} (${user.RoleName})` : user?.FullName || '');
 
@@ -118,7 +126,10 @@ export default function AddInvoice() {
     const { isSidebarCollapsed = false } = useOutletContext() || {};
 
     // Hierarchy Master Data
-    const [hierarchy, setHierarchy] = useState({ companies: [], sbus: [], plants: [], locations: [] });
+    const [hierarchy, setHierarchy] = useState({ companies: [], sbus: [], plants: [], locations: [], divisions: [] });
+    // Approval division (Zinc / Metal) for profit centers outside any
+    // division (Corporate, Group Entities) - see the Approval Matrix.
+    const [selectedDivisionId, setSelectedDivisionId] = useState('');
     const [selectedCompany, setSelectedCompany] = useState(null);
     const [selectedSbu, setSelectedSbu] = useState(null);
     const [selectedPlant, setSelectedPlant] = useState(null);
@@ -157,6 +168,10 @@ export default function AddInvoice() {
     const [busyDraftId, setBusyDraftId] = useState(null);
     const [draftIdToDelete, setDraftIdToDelete] = useState(null);
     const [invoiceIdToRemove, setInvoiceIdToRemove] = useState(null);
+    // Auto-save starts once the page has checked for an unfinished entry.
+    const [autosaveReady, setAutosaveReady] = useState(false);
+    const [restoreNotice, setRestoreNotice] = useState(null);
+    const [isDiscarding, setIsDiscarding] = useState(false);
 
     // Approver step of the selected location the uploader picks for (e.g.
     // HOD); null when the location's workflow has no such step.
@@ -188,7 +203,8 @@ export default function AddInvoice() {
                 companies: metaData.companies || [],
                 sbus: metaData.sbus || [],
                 plants: metaData.plants || [],
-                locations: metaData.locations || []
+                locations: metaData.locations || [],
+                divisions: metaData.divisions || []
             } : FALLBACK_HIERARCHY);
 
             const suggestionData = suggestions.status === 'fulfilled' ? suggestions.value.data?.data || {} : {};
@@ -254,19 +270,48 @@ export default function AddInvoice() {
     }, [selectedPlant, hierarchy.locations]);
 
     const locationName = selectedLocation?.LocationName || selectedLocation?.locationName || '';
+    const divisionOptions = hierarchy.divisions || [];
+    const needsDivision = Boolean(selectedLocation && selectedSbu && divisionOptions.length
+        && !divisionOptions.some(d => sameId(d.SBUID, selectedSbu.SBUID)));
+    const selectedDivision = divisionOptions.find(d => sameId(d.SBUID, selectedDivisionId)) || null;
 
     // --- HIERARCHY HANDLERS ---
     const handleCompanyChange = (e, val) => { setSelectedCompany(val); setSelectedSbu(null); setSelectedPlant(null); setSelectedLocation(null); };
     const handleSbuChange = (e, val) => { setSelectedSbu(val); setSelectedPlant(null); setSelectedLocation(null); };
     const handlePlantChange = (e, val) => { setSelectedPlant(val); setSelectedLocation(null); };
-    const handleLocationChange = (e, val) => { setSelectedLocation(val); };
+    const handleLocationChange = (e, val) => { setSelectedLocation(val); setSelectedDivisionId(''); };
 
+    // --- AUTO-SAVE (draft saved while typing and on every leave) ---
+    const getHierarchyIds = () => ({
+        companyId: selectedCompany?.CompanyID ?? null,
+        sbuId: selectedSbu?.SBUID ?? null,
+        plantId: selectedPlant?.PlantHierarchyID ?? null,
+        locationId: selectedLocation?.LocationID ?? null,
+        divisionId: selectedDivisionId || null
+    });
+
+    const autosave = useDraftAutosave({
+        scope: AUTOSAVE_SCOPE,
+        ready: autosaveReady,
+        state: { contractType, hierarchy: getHierarchyIds(), invoices },
+        // A blank page (or only a type / location picked) is never saved.
+        isMeaningful: Boolean(contractType) && invoices.some(inv => !isInvoiceBlank(inv)),
+        serialize: ({ draftId, jsonOnly }) => serializeDraft({ contractType, hierarchy: getHierarchyIds(), invoices, draftId, jsonOnly }),
+        onDraftIdChange: setCurrentDraftId
+    });
+
+    // Starts a new page session; unsaved changes of the current one are
+    // saved to its draft first (it stays in Saved Drafts).
     const resetPage = (nextContractType = '') => {
+        // Before the restore check has run there is no session to end yet.
+        if (autosaveReady) autosave.reset();
+        setRestoreNotice(null);
         setContractType(nextContractType);
         setInvoices([{ ...createEmptyInvoice(), approverUserId: defaultApproverId }]);
         setCurrentDraftId(null);
         setShowErrors(false);
         setStep(1);
+        reloadDrafts();
     };
 
     // Changing the type clears the page, because its fields change.
@@ -275,6 +320,10 @@ export default function AddInvoice() {
     const handleContinueHierarchy = () => {
         if (!selectedCompany || !selectedSbu || !selectedPlant || !selectedLocation) {
             notify('Please select complete hierarchy location.', 'error');
+            return;
+        }
+        if (needsDivision && !selectedDivision) {
+            notify('Please select the Division (e.g. Zinc or Metal) for this profit center.', 'error');
             return;
         }
         setStep(2);
@@ -424,29 +473,22 @@ export default function AddInvoice() {
     const tripCount = useMemo(() => invoices.reduce((sum, inv) => sum + inv.items.length, 0), [invoices]);
 
     // --- DRAFTS ---
-    const getHierarchyIds = () => ({
-        companyId: selectedCompany?.CompanyID ?? null,
-        sbuId: selectedSbu?.SBUID ?? null,
-        plantId: selectedPlant?.PlantHierarchyID ?? null,
-        locationId: selectedLocation?.LocationID ?? null
-    });
-
-    const saveDraft = async ({ invoicesToSave, draftId = null, title }) => {
+    // A separate new draft (an invoice removed from the page).
+    const saveDraft = async ({ invoicesToSave, title }) => {
         const { draft, files } = serializeDraft({ contractType, hierarchy: getHierarchyIds(), invoices: invoicesToSave, title });
-        const saved = await saveInvoiceDraft({ draftId, draft, files });
+        const saved = await saveInvoiceDraft({ draft, files });
         reloadDrafts();
         return saved;
     };
 
-    // Saves the whole page; a page opened from a draft updates that draft.
+    // Saves the whole page to the page's draft (the one auto-save keeps).
     // Returns the draft id, or null when saving failed.
     const savePageDraft = async () => {
         setIsSavingDraft(true);
         try {
-            const saved = await saveDraft({ invoicesToSave: invoices, draftId: currentDraftId });
-            const savedDraftId = saved?.DraftID || currentDraftId;
-            setCurrentDraftId(savedDraftId);
-            return savedDraftId;
+            const saved = await autosave.saveNow();
+            reloadDrafts();
+            return saved?.DraftID || autosave.getDraftId();
         } catch (error) {
             notify(apiErrorMessage(error, 'Failed to save the draft.'), 'error');
             return null;
@@ -508,30 +550,88 @@ export default function AddInvoice() {
         setSelectedSbu(sbu);
         setSelectedPlant(plant);
         setSelectedLocation(location);
+        setSelectedDivisionId(ids.divisionId || '');
         return Boolean(company && sbu && plant && location);
+    };
+
+    // Puts a draft (server copy or the local auto-save copy) on the page.
+    // Returns true when its hierarchy is complete.
+    const applyRestoredDraft = async (restored) => {
+        const restoredInvoices = await restoreDraftInvoices({
+            invoices: restored.page?.invoices,
+            fileIndex: restored.fileIndex,
+            downloadFile: (fileKey) => downloadInvoiceDraftFile(restored.fileDraftId, fileKey),
+            draftId: restored.fileDraftId
+        });
+        const hierarchyComplete = restoreHierarchy(restored.page?.hierarchy);
+        autosave.adopt(restored);
+        setContractType(restored.page?.contractType || '');
+        setInvoices(restoredInvoices.length > 0 ? restoredInvoices : [createEmptyInvoice()]);
+        setShowErrors(false);
+        setStep(hierarchyComplete ? 2 : 1);
+        return hierarchyComplete;
+    };
+
+    // requested: opened on purpose (Saved Drafts / link); otherwise the
+    // unfinished entry of the last visit was brought back automatically.
+    const showRestoreOutcome = (restored, { requested, hierarchyComplete }) => {
+        const missing = describeMissingFiles(restored.missingFiles);
+        const location = hierarchyComplete ? '' : ' Please select the location again.';
+        if (restored.serverWasNewer) {
+            setRestoreNotice({ severity: 'warning', message: `This draft was changed by someone else after your last edit on this computer, so their newer version is shown.${location}${missing}` });
+        } else if (!requested) {
+            setRestoreNotice({ severity: 'info', canDiscard: true, message: `Your unfinished invoice entry was restored.${location}${missing}` });
+        } else if (restored.source === 'local') {
+            setRestoreNotice({ severity: 'info', message: `Draft opened with your latest changes that were not saved yet.${location}${missing}` });
+        } else {
+            setRestoreNotice(missing ? { severity: 'warning', message: missing.trim() } : null);
+            notify(hierarchyComplete ? 'Draft opened.' : 'Draft opened - please select the location again.', hierarchyComplete ? 'success' : 'warning');
+        }
     };
 
     const handleResumeDraft = async (draftId) => {
         setBusyDraftId(draftId);
         try {
-            const draft = await getInvoiceDraft(draftId);
-            const restoredInvoices = await restoreDraftInvoices({
-                invoices: draft.page?.invoices,
-                fileIndex: draft.files,
-                downloadFile: (fileKey) => downloadInvoiceDraftFile(draftId, fileKey)
-            });
-            const hierarchyComplete = restoreHierarchy(draft.page?.hierarchy);
-            setContractType(draft.page?.contractType || draft.ContractType);
-            setInvoices(restoredInvoices.length > 0 ? restoredInvoices : [createEmptyInvoice()]);
-            setCurrentDraftId(draftId);
-            setShowErrors(false);
-            setStep(hierarchyComplete ? 2 : 1);
-            notify(hierarchyComplete ? 'Draft opened.' : 'Draft opened - please select the location again.', hierarchyComplete ? 'success' : 'warning');
+            const restored = await resolveDraftRestore({ local: readLocalDraft(AUTOSAVE_SCOPE), requestedDraftId: draftId });
+            const hierarchyComplete = await applyRestoredDraft(restored);
+            showRestoreOutcome(restored, { requested: true, hierarchyComplete });
         } catch (error) {
             notify(apiErrorMessage(error, 'Failed to open the draft.'), 'error');
         } finally {
             setBusyDraftId(null);
         }
+    };
+
+    // Restore notice "Discard": back to an empty page. A draft auto-save
+    // created is deleted; a draft saved on purpose stays in Saved Drafts.
+    const handleDiscardRestored = async () => {
+        setIsDiscarding(true);
+        try {
+            const { deleted } = await autosave.discard();
+            setRestoreNotice(null);
+            setContractType('');
+            setInvoices([{ ...createEmptyInvoice(), approverUserId: defaultApproverId }]);
+            setShowErrors(false);
+            setStep(1);
+            reloadDrafts();
+            notify(deleted ? 'The restored entry was discarded.' : 'Your restored changes were discarded. The saved draft is still in Saved Drafts.');
+        } finally {
+            setIsDiscarding(false);
+        }
+    };
+
+    // Someone else saved this shared draft meanwhile.
+    const handleConflictReload = () => {
+        if (currentDraftId) handleResumeDraft(currentDraftId);
+    };
+    const handleConflictKeepCopy = async () => {
+        await autosave.resolveConflict('copy');
+        reloadDrafts();
+        notify('Your entry is saved as a new draft of your own.');
+    };
+    const handleConflictOverwrite = async () => {
+        await autosave.resolveConflict('overwrite');
+        notify('The draft was saved with your entry.');
     };
 
     // Edit Invoice drafts open on the Edit Invoice page.
@@ -543,12 +643,32 @@ export default function AddInvoice() {
         handleResumeDraft(draft.DraftID);
     };
 
-    // Opens the draft asked for in the URL / navigation state once the
-    // hierarchy it is restored into has loaded.
+    // Once the hierarchy has loaded: opens the draft asked for in the URL /
+    // navigation state, or else brings back the unfinished entry of the
+    // last visit (refresh, closed tab, shut-down PC, other page).
+    // Auto-save starts only after this check.
     useEffect(() => {
-        if (!requestedDraftId || requestedDraftHandled || !masterDataLoaded) return;
+        if (requestedDraftHandled || !masterDataLoaded) return;
         setRequestedDraftHandled(true);
-        handleResumeDraft(Number(requestedDraftId));
+        const openOnLoad = async () => {
+            try {
+                if (requestedDraftId) {
+                    await handleResumeDraft(Number(requestedDraftId));
+                    return;
+                }
+                const local = readLocalDraft(AUTOSAVE_SCOPE);
+                const restored = local ? await resolveDraftRestore({ local }).catch(() => null) : null;
+                if (restored) {
+                    const hierarchyComplete = await applyRestoredDraft(restored);
+                    showRestoreOutcome(restored, { requested: false, hierarchyComplete });
+                }
+            } catch (error) {
+                console.warn('Could not restore the unfinished invoice entry', error);
+            } finally {
+                setAutosaveReady(true);
+            }
+        };
+        openOnLoad();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [requestedDraftId, requestedDraftHandled, masterDataLoaded]);
 
@@ -566,7 +686,7 @@ export default function AddInvoice() {
     };
 
     // --- FINAL VALIDATION & SUBMISSION ---
-    const buildUploadFormData = (invoicesToSend) => {
+    const buildUploadFormData = (invoicesToSend, draftId) => {
         const formData = new FormData();
         const payloadRows = buildPayloadRows({
             invoices: invoicesToSend,
@@ -577,12 +697,13 @@ export default function AddInvoice() {
                 locationId: selectedLocation?.LocationID ?? null,
                 locationName,
                 plantId: selectedPlant?.PlantHierarchyID ?? null,
-                plantName: selectedPlant?.PlantName || selectedPlant?.plantName || null
+                plantName: selectedPlant?.PlantName || selectedPlant?.plantName || null,
+                divisionId: needsDivision ? (selectedDivision?.SBUID ?? null) : null
             }
         });
         formData.append('invoices', JSON.stringify(payloadRows));
         // Lets the server record when the draft was first saved.
-        if (currentDraftId) formData.append('draftId', currentDraftId);
+        if (draftId) formData.append('draftId', draftId);
 
         // Documents are sent once per invoice; every trip row of that
         // invoice points at them through its docGroup.
@@ -611,24 +732,28 @@ export default function AddInvoice() {
         }
 
         setIsSubmitting(true);
+        // No auto-save while submitting; waits for a save already running.
+        const draftId = await autosave.beginSubmit();
+        let submitted = false;
         try {
             const invoicesToSend = invoices.filter(isInvoiceFilled);
             await addNewPartiesToMaster(invoicesToSend);
             const response = await api.post(
                 '/invoices/documents/upload',
-                buildUploadFormData(invoicesToSend),
+                buildUploadFormData(invoicesToSend, draftId),
                 { headers: { 'Content-Type': 'multipart/form-data' }, timeout: UPLOAD_TIMEOUT_MS }
             );
-            if (currentDraftId) {
-                await deleteDraft(currentDraftId).catch(() => null);
-                reloadDrafts();
-            }
+            submitted = true;
+            // Submitted: never auto-save this entry again; its draft is done.
+            autosave.endSubmit(true);
+            if (draftId) await deleteDraft(draftId).catch(() => null);
             notify(response.data?.message || 'Invoices successfully saved & verified!');
             resetPage(contractType);
         } catch (error) {
             console.error('Submission error:', error);
             notify(apiErrorMessage(error, 'Network or server error during invoice submission.'), 'error');
         } finally {
+            if (!submitted) autosave.endSubmit(false);
             setIsSubmitting(false);
         }
     };
@@ -696,9 +821,9 @@ export default function AddInvoice() {
         const cityLabel = typeConfig.cityLabel.replace(' *', '');
 
         return (
-            <Card key={inv.id} variant="outlined" sx={{ borderRadius: 2, backgroundColor: '#ffffff', border: '1px solid #d1d5db' }}>
+            <Card key={inv.id} variant="outlined" sx={{ borderRadius: 1.5, backgroundColor: '#ffffff', border: '1px solid #d1d5db' }}>
                 {/* Card header: invoice number, location, total, pre-approval, delete */}
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, px: 1.5, py: 0.25, backgroundColor: '#f9fafb', borderBottom: '1px solid #e5e7eb', borderRadius: '8px 8px 0 0' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1, px: 1.5, py: 0.25, backgroundColor: '#f9fafb', borderBottom: '1px solid #e5e7eb', borderRadius: '6px 6px 0 0' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                         <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#111827' }}>Invoice #{invoiceNumber}</Typography>
                         <Chip size="small" label={locationName || '-'} sx={{ fontWeight: 600 }} />
@@ -813,19 +938,28 @@ export default function AddInvoice() {
 
     return (
         <LocalizationProvider dateAdapter={AdapterDayjs}>
-        <Box sx={{ p: { xs: 1.5, md: 2 }, backgroundColor: '#f0f2f5', minHeight: '100vh', fontFamily: 'Inter, sans-serif' }}>
+        <Box sx={{ p: { xs: 1.5, md: 2 }, minHeight: '100%' }}>
             {/* Header Title */}
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
-                <Typography variant="h5" sx={{ fontWeight: 700, color: '#1f2937', display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                <Typography variant="h5" sx={{ fontWeight: 700, color: 'text.primary', display: 'flex', alignItems: 'center', gap: 1.5, borderLeft: '4px solid', borderColor: 'secondary.main', pl: 1.5 }}>
                     <GridOnIcon sx={{ color: '#107c41' }} /> Add Invoice — Lightning Excel Sheet
                 </Typography>
+                {contractType && <Box sx={{ ml: 'auto', mr: 1.5 }}><DraftAutosaveIndicator status={autosave.status} /></Box>}
                 {step === 2 && contractType && (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, bgcolor: '#ffffff', px: 2, py: 0.8, borderRadius: 2, border: '1px solid #d1d5db' }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, bgcolor: '#ffffff', px: 2, py: 0.8, borderRadius: 1.5, border: '1px solid #d1d5db' }}>
                         <Typography variant="caption" sx={{ color: '#4b5563', fontWeight: 600 }}>Active Cell:</Typography>
                         <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 700, color: '#2563eb' }}>{activeField}</Typography>
                     </Box>
                 )}
             </Box>
+
+            <DraftRestoreNotice notice={restoreNotice} onDiscard={handleDiscardRestored} onClose={() => setRestoreNotice(null)} discarding={isDiscarding} />
+            <DraftConflictNotice
+                conflict={autosave.conflict}
+                onReload={handleConflictReload}
+                onKeepCopy={handleConflictKeepCopy}
+                onOverwrite={handleConflictOverwrite}
+            />
 
             {/* STEP 0: CONTRACT TYPE (or resume a saved draft) */}
             {!contractType && (
@@ -836,7 +970,7 @@ export default function AddInvoice() {
                         onResume={handleResumeFromPanel}
                         onDelete={setDraftIdToDelete}
                     />
-                    <Card variant="outlined" sx={{ borderRadius: 3, backgroundColor: '#ffffff', border: '1px solid #e5e7eb', maxWidth: 760, mx: 'auto' }}>
+                    <Card variant="outlined" sx={{ borderRadius: 1.5, backgroundColor: '#ffffff', border: '1px solid #e5e7eb', maxWidth: 760, mx: 'auto' }}>
                         <CardContent sx={{ p: 4 }}>
                             <ContractTypePicker
                                 title="Which type of invoices are you entering?"
@@ -851,7 +985,7 @@ export default function AddInvoice() {
 
             {/* STEP 1: HIERARCHY SELECTOR */}
             {contractType && step === 1 && (
-                <Card variant="outlined" sx={{ borderRadius: 3, boxShadow: '0 10px 15px -3px rgba(0,0,0,0.05)', backgroundColor: '#ffffff', border: '1px solid #e5e7eb', maxWidth: 650, mx: 'auto' }}>
+                <Card variant="outlined" sx={{ borderRadius: 1.5, boxShadow: '0 10px 15px -3px rgba(0,0,0,0.05)', backgroundColor: '#ffffff', border: '1px solid #e5e7eb', maxWidth: 650, mx: 'auto' }}>
                     <CardContent sx={{ p: 4 }}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, borderBottom: '2px solid #f3f4f6', pb: 1.5 }}>
                             <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#111827' }}>
@@ -897,21 +1031,34 @@ export default function AddInvoice() {
                                 <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.8, color: '#374151' }}>Location *</Typography>
                                 <Autocomplete
                                     options={availableLocations}
-                                    getOptionLabel={(o) => o?.LocationName || o?.locationName || ''}
+                                    getOptionLabel={(o) => (o?.ProfitCenterCode ? `${o.ProfitCenterCode} · ` : '') + (o?.LocationName || o?.locationName || '')}
                                     value={selectedLocation}
                                     onChange={handleLocationChange}
                                     disabled={!selectedPlant}
                                     renderInput={(params) => <TextField {...params} placeholder="Select Location" size="small" />}
                                 />
                             </Box>
+                            {needsDivision && (
+                                <Box>
+                                    <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.8, color: '#374151' }}>Division (for approval) *</Typography>
+                                    <Autocomplete
+                                        options={divisionOptions}
+                                        getOptionLabel={(o) => o?.SBUName || ''}
+                                        isOptionEqualToValue={(o, v) => sameId(o.SBUID, v.SBUID)}
+                                        value={selectedDivision}
+                                        onChange={(e, val) => setSelectedDivisionId(val ? val.SBUID : '')}
+                                        renderInput={(params) => <TextField {...params} placeholder="Select Division" size="small" helperText="This profit center is not under a division - choose whose approvers should handle it." />}
+                                    />
+                                </Box>
+                            )}
 
                             <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1 }}>
                                 <Button
                                     variant="contained"
                                     endIcon={<ArrowForwardIcon />}
                                     onClick={handleContinueHierarchy}
-                                    disabled={!selectedLocation}
-                                    sx={{ ...PRIMARY_BUTTON_SX, px: 4, py: 1.2, borderRadius: 2 }}
+                                    disabled={!selectedLocation || (needsDivision && !selectedDivision)}
+                                    sx={{ ...PRIMARY_BUTTON_SX, px: 4, py: 1.2, borderRadius: 1.5 }}
                                 >
                                     Next
                                 </Button>
@@ -925,7 +1072,7 @@ export default function AddInvoice() {
             {contractType && step === 2 && (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                     {/* Active Context Bar */}
-                    <Card variant="outlined" sx={{ borderRadius: 2, bgcolor: '#ffffff', border: '1px solid #d1d5db' }}>
+                    <Card variant="outlined" sx={{ borderRadius: 1.5, bgcolor: '#ffffff', border: '1px solid #d1d5db' }}>
                         <CardContent sx={{ p: '8px 16px !important', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
                                 <Typography variant="body1" sx={{ fontWeight: 700, color: '#111827' }}>
@@ -936,7 +1083,8 @@ export default function AddInvoice() {
                                 {currentDraftId && <Chip size="small" color="warning" variant="outlined" label="Editing a saved draft" />}
                                 <Divider orientation="vertical" flexItem />
                                 <Typography variant="body2" sx={{ color: '#374151', fontWeight: 500 }}>
-                                    {selectedSbu?.SBUName || selectedSbu?.sbuName} → {selectedPlant?.PlantName || selectedPlant?.plantName} → <strong style={{ color: '#107c41' }}>{locationName}</strong>
+                                    {selectedSbu?.SBUName || selectedSbu?.sbuName} → {selectedPlant?.PlantName || selectedPlant?.plantName} → <strong style={{ color: '#107c41' }}>{selectedLocation?.ProfitCenterCode ? `${selectedLocation.ProfitCenterCode} · ` : ''}{locationName}</strong>
+                                    {needsDivision && selectedDivision && <> · Division: <strong>{selectedDivision.SBUName}</strong></>}
                                 </Typography>
                             </Box>
                             <Button
@@ -952,7 +1100,7 @@ export default function AddInvoice() {
                     </Card>
 
                     {/* Toolbar Ribbon */}
-                    <Card variant="outlined" sx={{ borderRadius: 2, backgroundColor: '#ffffff', border: '1px solid #d1d5db' }}>
+                    <Card variant="outlined" sx={{ borderRadius: 1.5, backgroundColor: '#ffffff', border: '1px solid #d1d5db' }}>
                         <CardContent sx={{ p: '6px 16px !important', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
                                 <Button
@@ -1004,14 +1152,14 @@ export default function AddInvoice() {
 
                     {/* Action Buttons */}
                     <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, flexWrap: 'wrap' }}>
-                        <Button variant="outlined" onClick={() => handleContractTypeSelect('')} sx={{ textTransform: 'none', px: 3, borderRadius: 2, fontWeight: 600, borderColor: '#d1d5db', color: '#374151' }}>Cancel</Button>
-                        <Button variant="outlined" startIcon={<SaveAsIcon />} onClick={handleSavePageDraft} disabled={isSavingDraft || isSubmitting} sx={{ textTransform: 'none', px: 3, borderRadius: 2, fontWeight: 600, borderColor: '#107c41', color: '#107c41' }}>
+                        <Button variant="outlined" onClick={() => handleContractTypeSelect('')} sx={{ textTransform: 'none', px: 3, borderRadius: 1.5, fontWeight: 600, borderColor: '#d1d5db', color: '#374151' }}>Cancel</Button>
+                        <Button variant="outlined" startIcon={<SaveAsIcon />} onClick={handleSavePageDraft} disabled={isSavingDraft || isSubmitting} sx={{ textTransform: 'none', px: 3, borderRadius: 1.5, fontWeight: 600, borderColor: '#107c41', color: '#107c41' }}>
                             {isSavingDraft ? 'Saving Draft...' : 'Save Draft'}
                         </Button>
-                        <Button variant="outlined" startIcon={<ShareIcon />} onClick={handleSaveAndShareDraft} disabled={isSavingDraft || isSubmitting} sx={{ textTransform: 'none', px: 3, borderRadius: 2, fontWeight: 600, borderColor: '#2563eb', color: '#2563eb' }}>
+                        <Button variant="outlined" startIcon={<ShareIcon />} onClick={handleSaveAndShareDraft} disabled={isSavingDraft || isSubmitting} sx={{ textTransform: 'none', px: 3, borderRadius: 1.5, fontWeight: 600, borderColor: '#2563eb', color: '#2563eb' }}>
                             Save &amp; Share
                         </Button>
-                        <Button variant="contained" startIcon={<SaveIcon />} onClick={handleSaveInvoices} disabled={isSubmitting || isSavingDraft || filledInvoiceCount === 0} sx={{ ...PRIMARY_BUTTON_SX, px: 4, py: 1.2, borderRadius: 2 }}>
+                        <Button variant="contained" startIcon={<SaveIcon />} onClick={handleSaveInvoices} disabled={isSubmitting || isSavingDraft || filledInvoiceCount === 0} sx={{ ...PRIMARY_BUTTON_SX, px: 4, py: 1.2, borderRadius: 1.5 }}>
                             {isSubmitting ? 'Saving Invoices...' : 'Save Invoices'}
                         </Button>
                     </Box>
@@ -1045,7 +1193,7 @@ export default function AddInvoice() {
             />
 
             {/* Notification Snackbar */}
-            <Snackbar open={snackbar.open} autoHideDuration={5003} onClose={() => setSnackbar({ ...snackbar, open: false })} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
+            <Snackbar open={snackbar.open} autoHideDuration={5000} onClose={() => setSnackbar({ ...snackbar, open: false })} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
                 <Alert onClose={() => setSnackbar({ ...snackbar, open: false })} severity={snackbar.severity} sx={{ width: '100%' }}>{snackbar.message}</Alert>
             </Snackbar>
         </Box>

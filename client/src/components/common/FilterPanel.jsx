@@ -23,10 +23,10 @@ const FilterPanel = ({
           mt: 2,
           mb: 3,
           p: 3,
-          borderRadius: 3,
+          borderRadius: 1.5,
           border: "1px solid",
           borderColor: "divider",
-          boxShadow: "0 4px 18px rgba(15,23,42,.05)",
+          boxShadow: "0 1px 3px rgba(17,24,39,0.06)",
         }}
       >
         {/* Filter inputs/content container */}

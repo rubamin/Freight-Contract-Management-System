@@ -24,7 +24,7 @@ const CustomButton = ({
       sx={{
         mt: 4,
         height: 50,
-        borderRadius: 2,
+        borderRadius: 1.5,
         fontSize: 16,
         fontWeight: 600,
         ...sx,

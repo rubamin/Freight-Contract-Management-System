@@ -496,7 +496,7 @@ const EditContract = () => {
   return (
     <LocalizationProvider dateAdapter={AdapterDayjs}>
       <Box sx={{ p: 3, maxWidth: "1000px", mx: "auto" }}>
-        <Paper sx={{ p: 4, borderRadius: 3, boxShadow: "0px 4px 20px rgba(0, 0, 0, 0.05)" }}>
+        <Paper sx={{ p: { xs: 2, md: 3 }, borderRadius: 1.5 }}>
           <PageHeader
             title="Edit Contract & Rate Matrix"
             breadcrumbs={[
@@ -732,7 +732,7 @@ const EditContract = () => {
                     overflowY: "hidden",
                     display: "block",
                     "&::-webkit-scrollbar": { height: 8 },
-                    "&::-webkit-scrollbar-thumb": { backgroundColor: "#bdbdbd", borderRadius: 4 }
+                    "&::-webkit-scrollbar-thumb": { backgroundColor: "#bdbdbd", borderRadius: 1.5 }
                   }}
                 >
                   <TableContainer 
@@ -984,7 +984,7 @@ const EditContract = () => {
                     type="number"
                     value={newFreight}
                     onChange={(e) => setNewFreight(e.target.value)}
-                    placeholder="e.g. 25003"
+                    placeholder="e.g. 25000"
                   />
                 </>
               )}

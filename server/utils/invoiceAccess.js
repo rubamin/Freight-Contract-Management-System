@@ -4,7 +4,9 @@ const {
   Plant,
   UserLocationPermission,
 } = require("../models");
-const { isAdminRole } = require("../constants/roles");
+const { isAdminRole, isLocationRestrictedRole } = require("../constants/roles");
+const approvalMatrixService = require("../services/approvalMatrix.service");
+const { getLocationAccess } = require("./locationAccess");
 
 // Matches no invoice at all, used when a non-admin user has no plant or
 // location access so the list comes back empty instead of unrestricted.
@@ -67,25 +69,34 @@ const getPlantIdsForLocations = async (locationIds) => {
 const getAccessibleScope = async (userId) => {
   const permissionRows = await getPermittedLocationRows(userId);
   const approverLocationIds = await getApproverLocationIds(userId);
+  // Approval Matrix: Accounts see their profit centers, matrix members see
+  // every invoice routed to their divisions.
+  const accountsLocationIds = await approvalMatrixService.getUserAccountsLocationIds(userId);
+  const divisionIds = await approvalMatrixService.getUserDivisionIds(userId);
 
   const locationIds = uniqueIds([
     ...permissionRows.map((row) => row.LocationID),
     ...permissionRows.map((row) => row.plant?.LocationID),
     ...approverLocationIds,
+    ...accountsLocationIds,
   ]);
   const plantIds = uniqueIds([
     ...permissionRows.map((row) => row.PlantID),
     ...(await getPlantIdsForLocations(locationIds)),
   ]);
 
-  return { locationIds, plantIds, invoiceIds: uniqueIds(await getAssignedInvoiceIds(userId)) };
+  return { locationIds, plantIds, divisionIds: uniqueIds(divisionIds), invoiceIds: uniqueIds(await getAssignedInvoiceIds(userId)) };
 };
 
 // An invoice with a LocationID is matched on that location only. PlantID is
 // used only for older invoices saved without a LocationID, because PlantID
 // may hold the default fallback plant rather than the selected location.
-const buildScopeWhere = ({ locationIds, plantIds, invoiceIds }) => {
+const buildScopeWhere = ({ locationIds, plantIds, divisionIds = [], invoiceIds }) => {
   const clauses = [];
+
+  if (divisionIds.length) {
+    clauses.push({ DivisionSBUID: { [Op.in]: divisionIds } });
+  }
 
   if (invoiceIds.length) {
     clauses.push({ InvoiceID: { [Op.in]: invoiceIds } });
@@ -103,6 +114,15 @@ const buildScopeWhere = ({ locationIds, plantIds, invoiceIds }) => {
   return clauses.length ? { [Op.or]: clauses } : NO_ACCESS_WHERE;
 };
 
+// HOD / User roles: only the locations (and their plants) granted in User
+// Master. No division-wide, approver-workflow, accounts or assigned-invoice
+// access, so they never see invoices of another location.
+const getLocationOnlyScope = async (userId) => {
+  const { locations, plants } = await getLocationAccess(userId);
+  const viewable = (map) => [...map.entries()].filter(([, flags]) => flags.CanView).map(([id]) => id);
+  return { locationIds: viewable(locations), plantIds: viewable(plants) };
+};
+
 // Returns null for admins (no restriction). Every other user only sees
 // invoices of the plants/locations they have access to.
 const getInvoiceAccessWhere = async (user) => {
@@ -113,10 +133,16 @@ const getInvoiceAccessWhere = async (user) => {
     return NO_ACCESS_WHERE;
   }
 
+  if (isLocationRestrictedRole(user.RoleName)) {
+    const { locationIds, plantIds } = await getLocationOnlyScope(user.UserID);
+    return buildScopeWhere({ locationIds, plantIds, invoiceIds: [] });
+  }
+
   const scope = await getAccessibleScope(user.UserID);
   return buildScopeWhere(scope);
 };
 
 module.exports = {
   getInvoiceAccessWhere,
+  getLocationOnlyScope,
 };

@@ -4,9 +4,16 @@ dist
 build
 coverage
 uploads
+draft_uploads
 logs
 .vscode
 .DS_Store
 *.zip
 .env.*
 !.env.example
+
+# Local-only UAT kit and Software Tour: never committed, never deployed.
+# The app runs without them (the menu items and /api/uat simply don't appear).
+server/uat/
+client/src/uat/
+client/src/tour/

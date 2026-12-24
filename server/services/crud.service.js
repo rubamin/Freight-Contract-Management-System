@@ -3,6 +3,7 @@ const { AuditLog } = require("../models");
 const logger = require("../utils/logger");
 const { normalizeDateForDb } = require("../utils/dateFormatter");
 const { buildCreatedRemark, buildUpdatedRemark } = require("../utils/systemRemarks");
+const { remark } = require("./systemRemarks");
 const { SYSTEM_REMARKS_FIELD } = require("../constants/remarks");
 
 // Fails fast with a clear, actionable message instead of letting every
@@ -355,7 +356,7 @@ const bulkUpload = async (config, rows, req) => {
     const sanitizedData = withSystemRemark(
       config,
       sanitizeModelPayload(config.model, data),
-      () => buildCreatedRemark(req.user, "Bulk upload")
+      () => buildCreatedRemark(req.user, remark("detail_bulk_upload"))
     );
     if (config.model.rawAttributes.CreatedAt && (sanitizedData.CreatedAt === undefined || sanitizedData.CreatedAt === null)) {
       sanitizedData.CreatedAt = literal("GETDATE()");

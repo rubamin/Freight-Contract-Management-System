@@ -16,9 +16,9 @@ import SearchIcon from '@mui/icons-material/Search';
 import SettingsSuggestIcon from '@mui/icons-material/SettingsSuggest';
 import PageHeader from '../../components/common/PageHeader';
 import StatCard from '../../components/common/StatCard';
+import { Link as RouterLink } from 'react-router-dom';
 import api from '../../services/api';
-import ApprovalWorkflowEditor from '../../components/approvalWorkflow/ApprovalWorkflowEditor';
-import { STEP_TYPES } from '../../constants/approvalWorkflow';
+import { APPROVAL_MATRIX_PATH } from '../../constants/approvalMatrix';
 
 // Human-friendly copy shown at the top of the right-hand form panel,
 // keyed by targetType, so it's always obvious *why* the form is showing
@@ -38,22 +38,13 @@ const FORM_COPY = {
         edit: { title: 'Edit Plant', subtitle: 'Rename this plant. Its locations underneath are unaffected.' },
     },
     location: {
-        add: { title: 'Add a Location', subtitle: 'A location is the most specific point in the hierarchy — this is what gets selected when uploading an invoice.' },
-        edit: { title: 'Edit Location', subtitle: 'Rename this location.' },
-    },
-    workflow: {
-        add: { title: 'Approval Workflow', subtitle: 'Choose who approves invoices entered at this location, in which order.' },
-        edit: { title: 'Approval Workflow', subtitle: 'Choose who approves invoices entered at this location, in which order.' },
+        add: { title: 'Add a Location / Profit Center', subtitle: 'A location is a profit center (e.g. 1001) - this is what gets selected when uploading an invoice.' },
+        edit: { title: 'Edit Location / Profit Center', subtitle: 'Rename this location or change its profit center code.' },
     },
 };
 
-// One line per step for the tree, e.g. "1. HOD Approval: Ravi, Meena".
-const describeWorkflowSteps = (workflow) => (workflow?.steps || []).map((step) =>
-    `${step.StepOrder}. ${step.StepName}${step.StepType === STEP_TYPES.NOTIFY ? ' (notify)' : ''}: ${step.users.map((user) => user.FullName).join(', ')}`
-);
-
 export default function AdminSettings() {
-    const [metadata, setMetadata] = useState({ companies: [], sbus: [], plants: [], locations: [], users: [], workflows: [] });
+    const [metadata, setMetadata] = useState({ companies: [], sbus: [], plants: [], locations: [], users: [], divisions: [], accounts: [] });
     const [message, setMessage] = useState({ type: '', text: '' });
     const [searchTerm, setSearchTerm] = useState('');
 
@@ -62,9 +53,10 @@ export default function AdminSettings() {
     const [activeId, setActiveId] = useState(null);
     const [parentID, setParentID] = useState('');
     const [itemName, setItemName] = useState('');
+    const [profitCenterCode, setProfitCenterCode] = useState('');
 
-    // Location whose approval workflow is open in the right panel.
-    const [workflowTarget, setWorkflowTarget] = useState(null);
+    const divisionIds = useMemo(() => new Set((metadata.divisions || []).map((d) => Number(d.SBUID))), [metadata.divisions]);
+    const accountsOf = (locationId) => (metadata.accounts || []).filter((a) => Number(a.LocationID) === Number(locationId)).map((a) => a.FullName);
 
     useEffect(() => {
         fetchMetadata();
@@ -89,13 +81,15 @@ export default function AdminSettings() {
                 name: itemName,
                 parentID: parentID || null,
                 mode: formMode,
-                id: activeId
+                id: activeId,
+                ...(targetType === 'location' ? { profitCenterCode: profitCenterCode.trim() || null } : {})
             };
 
             const res = await api.post('/settings/master', payload);
             if (res.data.success) {
                 setMessage({ type: 'success', text: res.data.message });
                 setItemName('');
+                setProfitCenterCode('');
                 fetchMetadata();
             }
         } catch (err) {
@@ -130,23 +124,22 @@ export default function AdminSettings() {
     }, [term, metadata]);
 
     const formCopy = FORM_COPY[targetType]?.[formMode] || FORM_COPY.company.add;
-    const formTitle = targetType === 'workflow' && workflowTarget ? `${formCopy.title}: ${workflowTarget.location.LocationName}` : formCopy.title;
-
-    const handleWorkflowSaved = (text) => {
-        setMessage({ type: 'success', text });
-        fetchMetadata();
-    };
+    const formTitle = formCopy.title;
 
     return (
         <Box>
             <PageHeader
-                title="Hierarchy & Approval Workflow"
-                subtitle="Manage your organization structure (Company → SBU → Plant → Location) and who approves the invoices entered at each location."
+                title="Hierarchy & Profit Centers"
+                subtitle="Company → SBU (Division) → Plant → Location / Profit Center. Who approves is set in the Approval Matrix."
                 breadcrumbs={[
                     { label: 'Dashboard', path: '/dashboard' },
-                    { label: 'Hierarchy & Approval Workflow' },
+                    { label: 'Hierarchy & Profit Centers' },
                 ]}
             />
+
+            <Alert severity="info" sx={{ mb: 3 }} action={<Button component={RouterLink} to={APPROVAL_MATRIX_PATH} size="small" sx={{ textTransform: 'none' }}>Open Approval Matrix</Button>}>
+                Approvers (by Division × Section) and Accounts (by Profit Center) are managed in the Approval Matrix.
+            </Alert>
 
             {message.text && <Alert severity={message.type} sx={{ mb: 3 }} onClose={() => setMessage({ type: '', text: '' })}>{message.text}</Alert>}
 
@@ -170,7 +163,7 @@ export default function AdminSettings() {
 
                 {/* Left Panel: Organization Tree View */}
                 <Box sx={{ width: { xs: '100%', md: '42%' }, flexShrink: 0 }}>
-                    <Paper sx={{ p: 3, borderRadius: 3, border: '1px solid #E5E7EB', boxShadow: '0 4px 18px rgba(15,23,42,0.05)' }}>
+                    <Paper sx={{ p: 3, borderRadius: 1.5, border: '1px solid #E5E7EB', boxShadow: '0 1px 3px rgba(17,24,39,0.06)' }}>
                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 1 }}>
                             <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#1e293b' }}>Organization Tree</Typography>
                             <Button
@@ -220,9 +213,9 @@ export default function AdminSettings() {
                                         key={c.CompanyID}
                                         defaultExpanded={Boolean(term)}
                                         disableGutters
-                                        sx={{ borderRadius: 2, border: '1px solid #e2e8f0', '&:before': { display: 'none' }, boxShadow: 'none' }}
+                                        sx={{ borderRadius: 1.5, border: '1px solid #e2e8f0', '&:before': { display: 'none' }, boxShadow: 'none' }}
                                     >
-                                        <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ bgcolor: '#f8fafc', borderRadius: 2 }}>
+                                        <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ bgcolor: '#f8fafc', borderRadius: 1.5 }}>
                                             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', pr: 1 }}>
                                                 <Typography variant="body2" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
                                                     <BusinessIcon fontSize="small" color="primary" /> {c.CompanyName}
@@ -244,6 +237,7 @@ export default function AdminSettings() {
                                                         <Typography variant="body2" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
                                                             <AccountTreeIcon fontSize="small" color="action" /> {s.SBUName}
                                                             <Chip size="small" label={`${metadata.plants.filter(p => p.SBUID === s.SBUID).length} Plant`} sx={{ height: 18, fontSize: '0.65rem' }} />
+                                                            {divisionIds.has(Number(s.SBUID)) && <Chip size="small" color="primary" variant="outlined" label="Approval division" sx={{ height: 18, fontSize: '0.65rem' }} />}
                                                         </Typography>
                                                         <Box sx={{ display: 'flex', gap: 0.5 }}>
                                                             <Tooltip title="Edit SBU"><IconButton size="small" onClick={() => { setTargetType('sbu'); setFormMode('edit'); setActiveId(s.SBUID); setItemName(s.SBUName); }}><EditIcon fontSize="small"/></IconButton></Tooltip>
@@ -259,47 +253,29 @@ export default function AdminSettings() {
                                                                 </Typography>
                                                                 <Box sx={{ display: 'flex', gap: 0.5 }}>
                                                                     <Tooltip title="Edit Plant"><IconButton size="small" onClick={() => { setTargetType('plant'); setFormMode('edit'); setActiveId(p.PlantHierarchyID); setItemName(p.PlantName); }}><EditIcon fontSize="small"/></IconButton></Tooltip>
-                                                                    <Tooltip title="Add Location"><IconButton size="small" color="primary" onClick={() => { setTargetType('location'); setFormMode('add'); setParentID(p.PlantHierarchyID); setItemName(''); }}><AddIcon fontSize="small" /></IconButton></Tooltip>
+                                                                    <Tooltip title="Add Location"><IconButton size="small" color="primary" onClick={() => { setTargetType('location'); setFormMode('add'); setParentID(p.PlantHierarchyID); setItemName(''); setProfitCenterCode(''); }}><AddIcon fontSize="small" /></IconButton></Tooltip>
                                                                 </Box>
                                                             </Box>
 
                                                             {/* Locations under Plant */}
                                                             {metadata.locations.filter(l => l.PlantHierarchyID === p.PlantHierarchyID).map(l => {
-                                                                const stepLines = describeWorkflowSteps(metadata.workflows?.find(w => w.locationId === l.LocationID));
+                                                                const accountNames = accountsOf(l.LocationID);
                                                                 return (
                                                                     <Box key={l.LocationID} sx={{ pl: 1.5, borderLeft: '3px solid #fca5a5', ml: 1, my: 1 }}>
                                                                         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', py: 1, pl: 1, bgcolor: '#fef2f2', borderRadius: 1 }}>
                                                                             <Box>
                                                                                 <Typography variant="body2" sx={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: 1 }}>
-                                                                                    <LocationOnIcon fontSize="small" color="error" /> {l.LocationName}
+                                                                                    <LocationOnIcon fontSize="small" color="error" />
+                                                                                    {l.ProfitCenterCode && <Chip size="small" label={`PC ${l.ProfitCenterCode}`} sx={{ height: 18, fontSize: '0.65rem', fontWeight: 700 }} />}
+                                                                                    {l.LocationName}
                                                                                 </Typography>
-                                                                                {stepLines.length ? (
-                                                                                    <Box sx={{ pl: 3, mt: 0.5 }}>
-                                                                                        {stepLines.map((line) => (
-                                                                                            <Typography key={line} variant="caption" color="textSecondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                                                                                <PersonPinIcon fontSize="small" color="success" /> {line}
-                                                                                            </Typography>
-                                                                                        ))}
-                                                                                    </Box>
-                                                                                ) : (
-                                                                                    <Typography variant="caption" sx={{ pl: 3, color: '#9ca3af' }}>No approval workflow yet</Typography>
-                                                                                )}
+                                                                                <Typography variant="caption" color="textSecondary" sx={{ pl: 3, mt: 0.5, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                                                                    <PersonPinIcon fontSize="small" color={accountNames.length ? 'success' : 'disabled'} />
+                                                                                    {accountNames.length ? `Accounts: ${accountNames.join(', ')}` : 'No Accounts user yet'}
+                                                                                </Typography>
                                                                             </Box>
                                                                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
-                                                                                <Tooltip title="Edit Location"><IconButton size="small" onClick={() => { setTargetType('location'); setFormMode('edit'); setActiveId(l.LocationID); setItemName(l.LocationName); }}><EditIcon fontSize="small"/></IconButton></Tooltip>
-                                                                                <Tooltip title="Configure Approval Workflow">
-                                                                                    <IconButton
-                                                                                        size="small"
-                                                                                        color="secondary"
-                                                                                        onClick={() => {
-                                                                                            setTargetType('workflow');
-                                                                                            setFormMode('edit');
-                                                                                            setWorkflowTarget({ location: l, plantName: p.PlantName });
-                                                                                        }}
-                                                                                    >
-                                                                                        <PersonPinIcon fontSize="small" />
-                                                                                    </IconButton>
-                                                                                </Tooltip>
+                                                                                <Tooltip title="Edit Location / Profit Center"><IconButton size="small" onClick={() => { setTargetType('location'); setFormMode('edit'); setActiveId(l.LocationID); setItemName(l.LocationName); setProfitCenterCode(l.ProfitCenterCode || ''); }}><EditIcon fontSize="small"/></IconButton></Tooltip>
                                                                             </Box>
                                                                         </Box>
                                                                     </Box>
@@ -319,7 +295,7 @@ export default function AdminSettings() {
 
                 {/* Right Panel: Contextual Dynamic Form */}
                 <Box sx={{ width: { xs: '100%', md: '58%' }, flexGrow: 1 }}>
-                    <Paper sx={{ borderRadius: 3, border: '1px solid #E5E7EB', boxShadow: '0 4px 18px rgba(15,23,42,0.05)', overflow: 'hidden' }}>
+                    <Paper sx={{ borderRadius: 1.5, border: '1px solid #E5E7EB', boxShadow: '0 1px 3px rgba(17,24,39,0.06)', overflow: 'hidden' }}>
                         {/* Clear, colored context header so it's always obvious what
                             this form does and why it's showing these fields. */}
                         <Box sx={{ p: 3, bgcolor: '#1e293b', color: '#fff', display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -333,15 +309,7 @@ export default function AdminSettings() {
                         </Box>
 
                         <Box sx={{ p: 4 }}>
-                            {targetType === 'workflow' && workflowTarget ? (
-                                <ApprovalWorkflowEditor
-                                    location={workflowTarget.location}
-                                    plantName={workflowTarget.plantName}
-                                    users={metadata.users}
-                                    onSaved={handleWorkflowSaved}
-                                    onError={(text) => setMessage({ type: 'error', text })}
-                                />
-                            ) : (
+                            {(
                                 <form onSubmit={handleFormSubmit}>
                                     <Grid container spacing={3}>
                                         <Grid item xs={12}>
@@ -353,9 +321,21 @@ export default function AdminSettings() {
                                                 required
                                             />
                                         </Grid>
+                                        {targetType === 'location' && (
+                                            <Grid item xs={12}>
+                                                <TextField
+                                                    fullWidth
+                                                    label="Profit Center Code"
+                                                    placeholder="e.g. 1001"
+                                                    value={profitCenterCode}
+                                                    onChange={(e) => setProfitCenterCode(e.target.value)}
+                                                    helperText="Used for Accounts routing in the Approval Matrix."
+                                                />
+                                            </Grid>
+                                        )}
 
                                         <Grid item xs={12} sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, mt: 3 }}>
-                                            <Button variant="outlined" color="inherit" onClick={() => { setItemName(''); }} sx={{ textTransform: 'none' }}>Cancel</Button>
+                                            <Button variant="outlined" color="inherit" onClick={() => { setItemName(''); setProfitCenterCode(''); }} sx={{ textTransform: 'none' }}>Cancel</Button>
                                             <Button type="submit" variant="contained" startIcon={<SaveIcon />} sx={{ textTransform: 'none', fontWeight: 600 }}>Save Changes</Button>
                                         </Grid>
                                     </Grid>

@@ -43,14 +43,14 @@ export default function InvoiceDraftsPanel({ drafts, busyDraftId, onResume, onDe
     if (drafts.length === 0) return null;
 
     return (
-        <Card variant="outlined" sx={{ borderRadius: 3, backgroundColor: '#ffffff', border: '1px solid #e5e7eb', maxWidth: 760, mx: 'auto', mb: 2, ...sx }}>
+        <Card variant="outlined" sx={{ borderRadius: 1.5, backgroundColor: '#ffffff', border: '1px solid #e5e7eb', maxWidth: 760, mx: 'auto', mb: 2, ...sx }}>
             <CardContent sx={{ p: 3 }}>
                 <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#111827', mb: 1.5 }}>
                     Saved Drafts ({drafts.length})
                 </Typography>
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                     {drafts.map((draft) => (
-                        <Box key={draft.DraftID} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, p: 1.25, border: '1px solid #e5e7eb', borderRadius: 2 }}>
+                        <Box key={draft.DraftID} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, p: 1.25, border: '1px solid #e5e7eb', borderRadius: 1.5 }}>
                             <Box sx={{ minWidth: 0 }}>
                                 <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>{draft.Title}</Typography>
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5, flexWrap: 'wrap' }}>

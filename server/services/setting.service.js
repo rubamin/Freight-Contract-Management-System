@@ -1,6 +1,6 @@
 const { QueryTypes } = require('sequelize');
 const sequelize = require("../config/database");
-const approvalWorkflowService = require("./approvalWorkflow.service");
+const approvalMatrixService = require("./approvalMatrix.service");
 const { LOCATION_ACTIONS, getLocationIdsWithAction } = require("../utils/locationAccess");
 
 const sameId = (a, b) => Number(a) === Number(b);
@@ -33,9 +33,40 @@ const getSettingMetadata = async ({ user, access } = {}) => {
         WHERE u.IsActive = 1
         ORDER BY u.FullName
     `, { type: QueryTypes.SELECT });
-    const workflows = await approvalWorkflowService.getAllWorkflows();
+    // Approval divisions (SBUs with Approval Matrix rows). Locations under
+    // any other SBU need the uploader to pick one of these on Add Invoice.
+    const divisionIds = await approvalMatrixService.getDivisionSbuIds();
+    const divisions = sbus
+        .filter((sbu) => divisionIds.includes(Number(sbu.SBUID)))
+        .map(({ SBUID, SBUName }) => ({ SBUID, SBUName }));
+    const accounts = await sequelize.query(`
+        SELECT pa.LocationID, u.UserID, u.FullName
+        FROM ProfitCenterAccounts pa JOIN Users u ON u.UserID = pa.UserID
+        ORDER BY u.FullName
+    `, { type: QueryTypes.SELECT });
 
-    return limitHierarchyToAccess({ companies, sbus, plants, locations, users, workflows }, user, access);
+    return limitHierarchyToAccess({ companies, sbus, plants, locations, users, divisions, accounts }, user, access);
+};
+
+// Profit center code: digits / letters only, unique across locations.
+const normalizeProfitCenterCode = async (value, locationId) => {
+    const code = String(value ?? '').trim();
+    if (!code) return null;
+    if (!/^[A-Za-z0-9-]{1,20}$/.test(code)) {
+        const error = new Error('Profit center code can contain only letters, digits and "-" (max 20).');
+        error.statusCode = 400;
+        throw error;
+    }
+    const [duplicate] = await sequelize.query(
+        'SELECT TOP 1 LocationName FROM PlantLocations WHERE ProfitCenterCode = :code AND (:locationId IS NULL OR LocationID <> :locationId)',
+        { replacements: { code, locationId: locationId || null }, type: QueryTypes.SELECT }
+    );
+    if (duplicate) {
+        const error = new Error(`Profit center ${code} is already used by location "${duplicate.LocationName}".`);
+        error.statusCode = 400;
+        throw error;
+    }
+    return code;
 };
 
 const addMasterItem = async (data) => {
@@ -54,8 +85,8 @@ const addMasterItem = async (data) => {
             query = "UPDATE PlantsHierarchy SET PlantName = :name WHERE PlantHierarchyID = :id";
             replacements = { name, id };
         } else if (type === 'location') {
-            query = "UPDATE PlantLocations SET LocationName = :name WHERE LocationID = :id";
-            replacements = { name, id };
+            query = "UPDATE PlantLocations SET LocationName = :name, ProfitCenterCode = :profitCenterCode WHERE LocationID = :id";
+            replacements = { name, id, profitCenterCode: await normalizeProfitCenterCode(data.profitCenterCode, id) };
         }
     } else {
         if (type === 'company') {
@@ -69,8 +100,8 @@ const addMasterItem = async (data) => {
             replacements = { parentID, name };
         } else if (type === 'location') {
             // Location ma fatak LocationName ane parent (PlantHierarchyID) j aavse
-            query = "INSERT INTO PlantLocations (PlantHierarchyID, LocationName) VALUES (:parentID, :name)";
-            replacements = { parentID, name };
+            query = "INSERT INTO PlantLocations (PlantHierarchyID, LocationName, ProfitCenterCode) VALUES (:parentID, :name, :profitCenterCode)";
+            replacements = { parentID, name, profitCenterCode: await normalizeProfitCenterCode(data.profitCenterCode, null) };
         } else {
             const error = new Error("Invalid type specified.");
             error.statusCode = 400;

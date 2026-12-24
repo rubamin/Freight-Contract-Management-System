@@ -75,7 +75,7 @@ const StatusChip = ({
       sx={{
         fontWeight: 600,
         minWidth: 90,
-        borderRadius: 2,
+        borderRadius: 1.5,
       }}
     />
   );

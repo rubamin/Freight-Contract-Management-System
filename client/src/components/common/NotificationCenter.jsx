@@ -10,14 +10,11 @@ import {
     List,
     ListItem,
     ListItemText,
-    ToggleButton,
-    ToggleButtonGroup,
     Tooltip,
 } from "@mui/material";
 import NotificationsRoundedIcon from "@mui/icons-material/NotificationsRounded";
 import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import useNotifications from "../../hooks/useNotifications";
-import { NOTIFICATION_SCOPE } from "../../constants/notifications";
 import { DESKTOP_PERMISSION } from "../../utils/desktopNotification";
 
 const formatTimestamp = (isoString) => {
@@ -26,14 +23,6 @@ const formatTimestamp = (isoString) => {
     } catch {
         return isoString;
     }
-};
-
-const buildSecondaryText = (notification, showRecipient) => {
-    const time = formatTimestamp(notification.CreatedAt);
-    if (!showRecipient) return time;
-
-    const recipient = notification.recipient?.FullName || notification.recipient?.Email || "Unassigned";
-    return `${recipient} - ${time}`;
 };
 
 // Invites the user to turn on desktop alerts, or explains why they are off.
@@ -65,23 +54,19 @@ const DesktopAlertStatus = ({ permission, onEnable }) => {
 };
 
 // Notification bell: badge count, dropdown list, delete / clear, desktop
-// alert opt-in, and (admins only) a switch to view every user's feed. All
+// alert opt-in. Shows only the logged-in user's own notifications. All
 // notification state and polling lives in useNotifications.
 const NotificationCenter = () => {
-    const [scope, setScope] = useState(NOTIFICATION_SCOPE.MINE);
     const {
         notifications,
         unreadCount,
-        isAdmin,
         desktopPermission,
         markAllAsRead,
         removeNotification,
         clearAll,
         enableDesktopAlerts,
-    } = useNotifications({ scope });
+    } = useNotifications();
     const [anchorEl, setAnchorEl] = useState(null);
-
-    const showAllUsers = isAdmin && scope === NOTIFICATION_SCOPE.ALL;
 
     const handleOpen = (event) => {
         setAnchorEl(event.currentTarget);
@@ -93,10 +78,6 @@ const NotificationCenter = () => {
     };
 
     const handleClose = () => setAnchorEl(null);
-
-    const handleScopeChange = (event, nextScope) => {
-        if (nextScope) setScope(nextScope);
-    };
 
     return (
         <>
@@ -114,7 +95,7 @@ const NotificationCenter = () => {
                 anchorOrigin={{ horizontal: "right", vertical: "bottom" }}
                 slotProps={{
                     paper: {
-                        sx: { mt: 1.5, width: 380, maxHeight: 480, borderRadius: 2 },
+                        sx: { mt: 1.5, width: 380, maxHeight: 480, borderRadius: 1.5 },
                     },
                 }}
             >
@@ -122,27 +103,12 @@ const NotificationCenter = () => {
                     <Typography variant="subtitle2" fontWeight={700} sx={{ flex: 1 }}>
                         Notifications
                     </Typography>
-                    {!showAllUsers && notifications.length > 0 && (
+                    {notifications.length > 0 && (
                         <Button size="small" color="error" onClick={clearAll}>
                             Clear all
                         </Button>
                     )}
                 </Box>
-
-                {isAdmin && (
-                    <Box sx={{ px: 2, pb: 1.5 }}>
-                        <ToggleButtonGroup
-                            size="small"
-                            exclusive
-                            fullWidth
-                            value={scope}
-                            onChange={handleScopeChange}
-                        >
-                            <ToggleButton value={NOTIFICATION_SCOPE.MINE}>My notifications</ToggleButton>
-                            <ToggleButton value={NOTIFICATION_SCOPE.ALL}>All users</ToggleButton>
-                        </ToggleButtonGroup>
-                    </Box>
-                )}
 
                 <DesktopAlertStatus permission={desktopPermission} onEnable={enableDesktopAlerts} />
                 <Divider />
@@ -174,7 +140,7 @@ const NotificationCenter = () => {
                             >
                                 <ListItemText
                                     primary={notification.Message}
-                                    secondary={buildSecondaryText(notification, showAllUsers)}
+                                    secondary={formatTimestamp(notification.CreatedAt)}
                                     slotProps={{
                                         primary: { variant: "body2", fontWeight: 500 },
                                         secondary: { variant: "caption" },

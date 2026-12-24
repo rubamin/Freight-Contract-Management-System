@@ -100,8 +100,8 @@ export default function InvoiceTimelineDialog({ invoiceId, invoiceNumber, onClos
             {timeline.tasks.length > 0 && (
               <Box>
                 <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Who it was assigned to</Typography>
-                <Box sx={{ overflowX: "auto" }}>
-                  <Table size="small">
+                <Box sx={{ overflow: "auto", maxHeight: 400 }}>
+                  <Table size="small" stickyHeader>
                     <TableHead>
                       <TableRow>
                         <TableCell>Step</TableCell>

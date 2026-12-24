@@ -202,6 +202,16 @@ const InvoiceHeader = sequelize.define(
       type: DataTypes.INTEGER,
       allowNull: true,
     },
+    // Approval Matrix (migration_v20): division (SBU) and section the
+    // invoice was routed by.
+    DivisionSBUID: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    Section: {
+      type: DataTypes.STRING(30),
+      allowNull: true,
+    },
     // --- Newly added document path fields ---
     Doc1Path: {
       type: DataTypes.STRING(255),

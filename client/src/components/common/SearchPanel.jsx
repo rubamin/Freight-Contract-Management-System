@@ -2,9 +2,10 @@ import React from "react";
 import { Box, TextField, InputAdornment, IconButton } from "@mui/material";
 import { Search, Refresh, FilterList } from "@mui/icons-material";
 
-const SearchPanel = ({ value, onChange, placeholder, onRefresh, onFilter }) => {
+// children: extra actions (e.g. a Bulk Upload button) shown after the icons.
+const SearchPanel = ({ value, onChange, placeholder, onRefresh, onFilter, children, sx = {} }) => {
   return (
-    <Box sx={{ display: "flex", gap: 2, mb: 3, width: "100%", alignItems: "center" }}>
+    <Box sx={{ display: "flex", gap: 2, mb: 3, width: "100%", alignItems: "center", ...sx }}>
       <TextField
         fullWidth
         placeholder={placeholder || "Search..."}
@@ -20,20 +21,22 @@ const SearchPanel = ({ value, onChange, placeholder, onRefresh, onFilter }) => {
             ),
           },
         }}
-        sx={{ background: "#fff", borderRadius: 2 }}
+        sx={{ background: "#fff", borderRadius: 1.5 }}
       />
 
       {onRefresh && (
-        <IconButton onClick={onRefresh} color="primary" sx={{ border: "1px solid #E2E8F0", borderRadius: 2 }}>
+        <IconButton onClick={onRefresh} color="primary" sx={{ border: "1px solid #E2E8F0", borderRadius: 1.5 }}>
           <Refresh />
         </IconButton>
       )}
 
       {onFilter && (
-        <IconButton onClick={onFilter} color="primary" sx={{ border: "1px solid #E2E8F0", borderRadius: 2 }}>
+        <IconButton onClick={onFilter} color="primary" sx={{ border: "1px solid #E2E8F0", borderRadius: 1.5 }}>
           <FilterList />
         </IconButton>
       )}
+
+      {children}
     </Box>
   );
 };

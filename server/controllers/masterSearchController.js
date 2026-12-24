@@ -13,6 +13,7 @@ const { CONTRACT_TYPES, normalizeContractType } = require("../constants/contract
 const { CONTRACT_STATUS } = require("../constants/contractStatus");
 const { PARTY_TYPES, normalizePartyType } = require("../constants/partyTypes");
 const { buildCreatedRemark } = require("../utils/systemRemarks");
+const { remark } = require("../services/systemRemarks");
 
 const namesOfPartyType = (records, partyType) =>
   records.filter((record) => record.PartyType === partyType).map((record) => record.CustomerName).filter(Boolean);
@@ -93,7 +94,7 @@ const createCustomerFromInvoice = async (req, res) => {
         {
           CustomerName: customerName,
           PartyType: partyType,
-          Remarks: buildCreatedRemark(req.user, "Added from Add Invoice"),
+          Remarks: buildCreatedRemark(req.user, remark("detail_added_from_invoice")),
         },
         { transaction }
       );

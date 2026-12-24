@@ -30,7 +30,7 @@ const PrimaryButton = ({
       sx={{
         minHeight: 44,
         px: 3,
-        borderRadius: 2.5,
+        borderRadius: 1.5,
         fontWeight: 600,
         textTransform: "none",
         transition: "all .25s ease",
