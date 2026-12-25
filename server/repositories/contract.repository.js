@@ -30,20 +30,44 @@ const contractInclude = [
   { model: ContractZoneRate, as: "zoneRates" }
 ];
 
+// "1,2,3" (the Contract List vendor multi-select) or a single id.
+const parseIdList = (value) =>
+  String(value ?? "")
+    .split(",")
+    .map((id) => Number(String(id).trim()))
+    .filter((id) => Number.isInteger(id) && id > 0);
+
+const isValidDateText = (value) => Boolean(value) && !Number.isNaN(new Date(value).getTime());
+
 const buildWhere = ({
   search = "",
   status = "",
   vendorId = "",
   contractType = "",
+  validFrom = "",
+  validTo = "",
 }) => {
   const where = {};
+  const and = [];
+  const term = String(search ?? "").trim();
 
-  if (search) {
+  if (term) {
+    // LIKE wildcards typed by the user are matched literally.
+    const pattern = `%${term.replace(/[[%_]/g, (char) => `[${char}]`)}%`;
     where[Op.or] = [
-      { ContractNo: { [Op.like]: `%${search}%` } },
-      { ContactPerson: { [Op.like]: `%${search}%` } },
-      { VendorPAN: { [Op.like]: `%${search}%` } },
-      { Remarks: { [Op.like]: `%${search}%` } },
+      { ContractNo: { [Op.like]: pattern } },
+      { ContactPerson: { [Op.like]: pattern } },
+      { VendorPAN: { [Op.like]: pattern } },
+      { ContractType: { [Op.like]: pattern } },
+      { Remarks: { [Op.like]: pattern } },
+      // The vendor's name or code.
+      {
+        VendorID: {
+          [Op.in]: sequelize.literal(
+            `(SELECT [VendorID] FROM [${Vendor.getTableName()}] WHERE [VendorName] LIKE ${sequelize.escape(pattern)} OR [VendorCode] LIKE ${sequelize.escape(pattern)})`
+          ),
+        },
+      },
     ];
   }
 
@@ -51,8 +75,22 @@ const buildWhere = ({
     where.Status = String(status).toUpperCase();
   }
 
-  if (vendorId) {
-    where.VendorID = vendorId;
+  const vendorIds = parseIdList(vendorId);
+  if (vendorIds.length === 1) {
+    where.VendorID = vendorIds[0];
+  } else if (vendorIds.length > 1) {
+    where.VendorID = { [Op.in]: vendorIds };
+  }
+
+  // Validity filter: contracts whose validity overlaps the chosen range.
+  if (isValidDateText(validFrom)) {
+    and.push({ [Op.or]: [{ ContractEndDate: { [Op.gte]: validFrom } }, { ContractEndDate: null }] });
+  }
+  if (isValidDateText(validTo)) {
+    and.push({ [Op.or]: [{ ContractStartDate: { [Op.lte]: validTo } }, { ContractStartDate: null }] });
+  }
+  if (and.length) {
+    where[Op.and] = and;
   }
 
   if (contractType) {
@@ -124,6 +162,8 @@ const getAllContracts = async ({
   status = "",
   vendorId = "",
   contractType = "",
+  validFrom = "",
+  validTo = "",
   sortField = "ContractID",
   sortOrder = "DESC",
 }) => {
@@ -148,7 +188,7 @@ const getAllContracts = async ({
   sortOrder = String(sortOrder).toUpperCase() === "ASC" ? "ASC" : "DESC";
 
   const { count, rows } = await ContractMaster.findAndCountAll({
-    where: buildWhere({ search, status, vendorId, contractType }),
+    where: buildWhere({ search, status, vendorId, contractType, validFrom, validTo }),
     include: contractInclude,
     order: [[sortField, sortOrder]],
     offset,

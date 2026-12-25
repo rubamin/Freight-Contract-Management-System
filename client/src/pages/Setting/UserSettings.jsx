@@ -41,7 +41,8 @@ const describeLocationAccess = (location) => {
     return `Invoices: ${actions.join(', ') || 'View'}`;
 };
 
-export default function UserSettings() {
+// Shown as part of My Profile (embedded); /settings/preferences redirects there.
+export default function UserSettings({ embedded = false }) {
     const [preferences, setPreferences] = useState({
         NotificationEmailEnabled: true,
         NotificationSoundEnabled: true,
@@ -192,19 +193,21 @@ export default function UserSettings() {
 
     if (loading) {
         return (
-            <Box sx={{ maxWidth: 900, mx: 'auto' }}>
+            <Box sx={embedded ? undefined : { maxWidth: 900, mx: 'auto' }}>
                 <Typography>Loading your settings...</Typography>
             </Box>
         );
     }
 
     return (
-        <Box sx={{ maxWidth: 900, mx: 'auto' }}>
-            <PageHeader
-                title="My Settings"
-                subtitle="Notification and access preferences"
-                breadcrumbs={[{ label: 'My Settings' }]}
-            />
+        <Box sx={embedded ? undefined : { maxWidth: 900, mx: 'auto' }}>
+            {!embedded && (
+                <PageHeader
+                    title="My Settings"
+                    subtitle="Notification and access preferences"
+                    breadcrumbs={[{ label: 'My Settings' }]}
+                />
+            )}
 
             <Card sx={{ mb: 3 }}>
                 <CardContent sx={{ p: { xs: 2, md: 3 } }}>

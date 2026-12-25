@@ -35,7 +35,6 @@ import {
   FactCheck,
   PendingActions,
   AccountTree,
-  LockReset,
   ReceiptLong,
   MailOutlined,
   Notes,
@@ -305,19 +304,7 @@ const DashboardLayout = () => {
                 <ListItemIcon sx={{ minWidth: 30 }}>
                   <Person fontSize="small" />
                 </ListItemIcon>
-                My Profile
-              </MenuItem>
-              <MenuItem onClick={() => goTo("/settings/preferences")}>
-                <ListItemIcon sx={{ minWidth: 30 }}>
-                  <Settings fontSize="small" />
-                </ListItemIcon>
-                My Settings
-              </MenuItem>
-              <MenuItem onClick={() => goTo("/profile#change-password")}>
-                <ListItemIcon sx={{ minWidth: 30 }}>
-                  <LockReset fontSize="small" />
-                </ListItemIcon>
-                Change password
+                My Profile &amp; Settings
               </MenuItem>
               <Divider sx={{ my: 0.5 }} />
               <MenuItem onClick={handleLogoutClick} sx={{ color: "error.main" }}>

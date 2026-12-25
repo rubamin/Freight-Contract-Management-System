@@ -1,6 +1,8 @@
 const express = require("express");
 const router = express.Router();
 const multer = require("multer");
+const { Op } = require("sequelize");
+const sequelize = require("../config/database");
 const invoiceDocumentController = require("../controllers/invoiceDocumentController");
 const invoiceDraftController = require("../controllers/invoiceDraftController");
 const { MAX_DRAFT_FILE_SIZE_MB } = require("../constants/invoiceDrafts");
@@ -38,7 +40,13 @@ const registry = {
     model: InvoiceHeader,
     tableName: "InvoiceHeader",
     primaryKey: "InvoiceID",
-    searchFields: ["InvoiceNumber", "LRNumber", "SONumber"],
+    searchFields: ["InvoiceNumber", "LRNumber", "SONumber", "CustomerName", "FromStation", "ToStation", "LocationName"],
+    // The vendor's name or code.
+    searchExtra: (pattern) => [{
+      VendorID: {
+        [Op.in]: sequelize.literal(`(SELECT [VendorID] FROM [Vendors] WHERE [VendorName] LIKE ${sequelize.escape(pattern)} OR [VendorCode] LIKE ${sequelize.escape(pattern)})`),
+      },
+    }],
     sortFields: ["InvoiceID", "InvoiceNumber", "InvoiceDate", "VendorID", "PlantID", "UploadedDate"],
     // Structured filters (date range, vendor, plant, status) shared with the
     // Reports export endpoint via buildInvoiceFilterWhere.

@@ -14,6 +14,7 @@ const { USER_CHILD_TABLES } = require("../constants/dataTools");
 const { isForeignKeyReferenceError } = require("../utils/dbErrorHelper");
 const { writeAuditLog } = require("./crud.service");
 const { HttpError } = require("../utils/httpError");
+const { assertValidMobileNumber } = require("../utils/mobileNumber");
 const { generateTempPassword } = require("../helpers/password");
 const { buildSession } = require("./session.service");
 const { recordAuthEvent } = require("./authAudit.service");
@@ -27,6 +28,7 @@ const USER_IN_USE_MESSAGE =
   "This user is still referenced by contracts, invoices, verifications or approval settings, so they cannot be permanently deleted. Deactivate the user instead.";
 
 const updateProfile = async (userId, { FullName, Email, MobileNo }, photoFile) => {
+  assertValidMobileNumber(MobileNo);
   const user = await User.findByPk(userId, {
     include: [{ model: Role, as: "role" }],
   });
@@ -178,11 +180,16 @@ const updatePreferences = async (userId, { notificationEmailEnabled, notificatio
 // ==========================================
 
 const listUsers = async ({ page = 1, pageSize = 10, search = "" }) => {
-  const where = search
+  const term = String(search ?? "").trim();
+  // LIKE wildcards typed by the user are matched literally.
+  const pattern = `%${term.replace(/[[%_]/g, (char) => `[${char}]`)}%`;
+  const where = term
     ? {
         [Op.or]: [
-          { FullName: { [Op.like]: `%${search}%` } },
-          { Email: { [Op.like]: `%${search}%` } },
+          { FullName: { [Op.like]: pattern } },
+          { Email: { [Op.like]: pattern } },
+          { MobileNo: { [Op.like]: pattern } },
+          { "$role.RoleName$": { [Op.like]: pattern } },
         ],
       }
     : {};
@@ -215,6 +222,7 @@ const getUserById = async (userId) => {
 // with the login ID, and the user sets their own at first sign-in. The
 // email is sent before commit, so if it fails the user is not created.
 const createUser = async ({ FullName, Email, MobileNo, RoleID }, { ip, actorId }) => {
+  assertValidMobileNumber(MobileNo);
   const existing = await User.findOne({ where: { Email } });
   if (existing) {
     throw new HttpError(400, "This email address is already in use.");
@@ -265,6 +273,7 @@ const emailNewPassword = async (userId, { ip, actorId }) => {
 };
 
 const updateUser = async (userId, { FullName, Email, MobileNo, RoleID }) => {
+  assertValidMobileNumber(MobileNo);
   const user = await User.findByPk(userId);
   if (!user) throw new Error("User not found.");
 

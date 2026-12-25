@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import {
   Box,
   Button,
@@ -55,6 +55,7 @@ import DeleteDialog from "../../components/common/DeleteDialog";
 import useInvoiceDrafts from "../../hooks/useInvoiceDrafts";
 import { DRAFT_PAGE_PATHS, DRAFT_TYPES } from "../../constants/invoiceDrafts";
 import { SERVER_ORIGIN } from "../../constants/appConfig";
+import useDebounce from "../../hooks/useDebounce";
 
 // Modal styling for audit remarks/logs popup
 const remarksModalStyle = {
@@ -102,7 +103,12 @@ const InvoiceList = () => {
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  // Searched once typing pauses, not on every key press.
+  const debouncedSearch = useDebounce(search, 400);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
+  // Only the newest request may fill the list (an older, slower answer
+  // must not overwrite the result of a newer search).
+  const latestRequestRef = useRef(0);
   const [locationOptions, setLocationOptions] = useState([]);
   const [selectedRowIds, setSelectedRowIds] = useState([]);
   
@@ -165,16 +171,19 @@ const InvoiceList = () => {
 
   // Fetch invoices from backend API
   const fetchInvoices = async () => {
+    const requestId = ++latestRequestRef.current;
     try {
       setLoading(true);
       const headers = getAuthHeader();
       const response = await axios.get(`${SERVER_ORIGIN}/api/invoices`, {
         headers,
-        params: buildListParams(search, filters),
+        params: buildListParams(debouncedSearch.trim(), filters),
       });
+      if (requestId !== latestRequestRef.current) return;
       const records = Array.isArray(response.data) ? response.data : (response.data?.data || []);
       setInvoices(records);
     } catch (err) {
+      if (requestId !== latestRequestRef.current) return;
       console.error("Error loading operational invoice tables:", err);
       setSnackbar({
         open: true,
@@ -182,14 +191,14 @@ const InvoiceList = () => {
         message: "Failed to load invoices from server.",
       });
     } finally {
-      setLoading(false);
+      if (requestId === latestRequestRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchInvoices();
     setPage(0);
-  }, [search, filters]);
+  }, [debouncedSearch, filters]);
 
   // Locations of the Company -> SBU -> Plant -> Location hierarchy, grouped
   // by plant in the Location filter.
@@ -524,7 +533,7 @@ const InvoiceList = () => {
             <TextField
               fullWidth
               size="small"
-              placeholder="Search Invoice Number, LR or SO Number..."
+              placeholder="Search Invoice, LR, SO No, Vendor, Customer or City..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               slotProps={{

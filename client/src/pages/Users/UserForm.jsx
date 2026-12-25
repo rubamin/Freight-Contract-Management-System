@@ -13,6 +13,7 @@ import {
 } from "@mui/material";
 import { Save, Person, Security, AccountTree, FactCheck } from "@mui/icons-material";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
+import { MOBILE_INPUT_PROPS, getMobileNumberError, sanitizeMobileNumber } from "../../utils/mobileNumber";
 
 import PageHeader from "../../components/common/PageHeader";
 import AppSnackbar from "../../components/common/AppSnackbar";
@@ -129,6 +130,11 @@ const UserForm = () => {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    const mobileError = getMobileNumberError(formData.MobileNo);
+    if (mobileError) {
+      setSnackbar({ open: true, severity: "error", message: mobileError });
+      return;
+    }
     setSaving(true);
 
     try {
@@ -180,7 +186,15 @@ const UserForm = () => {
         <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" } }}>
           <TextField fullWidth label="Full Name" required value={formData.FullName} onChange={(e) => handleChange("FullName", e.target.value)} />
           <TextField fullWidth label="Email" type="email" required value={formData.Email} onChange={(e) => handleChange("Email", e.target.value)} />
-          <TextField fullWidth label="Mobile No" value={formData.MobileNo} onChange={(e) => handleChange("MobileNo", e.target.value)} />
+          <TextField
+            fullWidth
+            label="Mobile No"
+            value={formData.MobileNo}
+            error={Boolean(getMobileNumberError(formData.MobileNo))}
+            helperText={getMobileNumberError(formData.MobileNo) || undefined}
+            slotProps={{ htmlInput: MOBILE_INPUT_PROPS }}
+            onChange={(e) => handleChange("MobileNo", sanitizeMobileNumber(e.target.value))}
+          />
           <TextField select fullWidth label="Role" required value={formData.RoleID} onChange={(e) => handleChange("RoleID", e.target.value)}>
             {roles.map((role) => (
               <MenuItem key={role.RoleID} value={role.RoleID}>

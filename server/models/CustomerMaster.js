@@ -1,4 +1,5 @@
 const { DataTypes } = require("sequelize");
+const { MOBILE_NUMBER_ERROR, isValidMobileNumber } = require("../utils/mobileNumber");
 const sequelize = require("../config/database");
 const { literal } = require("sequelize");
 const { REMARK_COLUMNS } = require("./remarkColumns");
@@ -46,6 +47,11 @@ const CustomerMaster = sequelize.define(
     Phone: {
       type: DataTypes.STRING(20),
       allowNull: true,
+      validate: {
+        isTenDigitMobile(value) {
+          if (!isValidMobileNumber(value)) throw new Error(MOBILE_NUMBER_ERROR);
+        },
+      },
     },
     Address: {
       type: DataTypes.TEXT,

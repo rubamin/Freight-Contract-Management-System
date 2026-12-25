@@ -128,6 +128,7 @@ const getAllVendors = async ({
   page = 1,
   pageSize = 10,
   search = "",
+  status = "",
   sortField = "VendorID",
   sortOrder = "DESC",
 }) => {
@@ -151,14 +152,24 @@ const getAllVendors = async ({
   sortOrder = sortOrder.toUpperCase() === "ASC" ? "ASC" : "DESC";
 
   const where = {};
+  const term = String(search ?? "").trim();
 
-  if (search) {
+  // Status filter of the Vendor List: "active" / "inactive" (blank = all).
+  const statusFilter = String(status ?? "").trim().toLowerCase();
+  if (statusFilter === "active") where.IsActive = true;
+  if (statusFilter === "inactive") where.IsActive = false;
+
+  if (term) {
+    // LIKE wildcards typed by the user are matched literally.
+    const pattern = `%${term.replace(/[[%_]/g, (char) => `[${char}]`)}%`;
     where[Op.or] = [
-      { VendorName: { [Op.like]: `%${search}%` } },
-      { VendorCode: { [Op.like]: `%${search}%` } },
-      { PANNo: { [Op.like]: `%${search}%` } },
-      { MobileNo: { [Op.like]: `%${search}%` } },
-      { Email: { [Op.like]: `%${search}%` } },
+      { VendorName: { [Op.like]: pattern } },
+      { VendorCode: { [Op.like]: pattern } },
+      { PANNo: { [Op.like]: pattern } },
+      { MobileNo: { [Op.like]: pattern } },
+      { Email: { [Op.like]: pattern } },
+      // Any of the vendor's GST numbers.
+      { VendorID: { [Op.in]: sequelize.literal(`(SELECT [VendorID] FROM [${VendorGST.getTableName()}] WHERE [GSTNumber] LIKE ${sequelize.escape(pattern)})`) } },
     ];
   }
 
@@ -175,7 +186,8 @@ const getAllVendors = async ({
     offset,
     limit: Number(pageSize),
     distinct: true,
-    subQuery: false,
+    // Paged on vendors (not on vendor+GST rows), so a page is never short
+    // when a vendor has several GST numbers.
   });
 
   return {

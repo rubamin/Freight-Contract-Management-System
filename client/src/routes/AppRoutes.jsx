@@ -63,7 +63,6 @@ import AdminSettings from "../pages/Setting/AdminSettings";
 import ApprovalMatrix from "../pages/Setting/ApprovalMatrix";
 import { APPROVAL_MATRIX_PATH } from "../constants/approvalMatrix";
 import AccessRequestsList from "../pages/Setting/AccessRequestsList";
-import UserSettings from "../pages/Setting/UserSettings";
 
 // Users (User Master, task item 4)
 import UserList from "../pages/Users/UserList";
@@ -336,7 +335,7 @@ const AppRoutes = () => {
 
               <Route
                 path="/settings/preferences"
-                element={<UserSettings />}
+                element={<Navigate to="/profile" replace />}
               />
 
             </Route>

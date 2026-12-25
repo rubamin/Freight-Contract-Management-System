@@ -150,7 +150,7 @@ export const moduleConfigs = {
       { name: "CustomerName", label: "Customer / Supplier Name", required: true },
       { name: "ContactPerson", label: "Contact Person" },
       { name: "Email", label: "Email", type: "email" },
-      { name: "Phone", label: "Phone" },
+      { name: "Phone", label: "Phone", type: "mobile" },
       { name: "Address", label: "Address" },
       ...REMARK_FORM_FIELDS,
     ],

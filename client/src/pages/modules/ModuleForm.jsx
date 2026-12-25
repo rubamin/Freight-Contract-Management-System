@@ -17,6 +17,7 @@ import {
 import { Add as AddIcon, Delete as DeleteIcon, Save } from "@mui/icons-material";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useParams } from "react-router-dom";
+import { MOBILE_INPUT_PROPS, getMobileNumberError, sanitizeMobileNumber } from "../../utils/mobileNumber";
 
 import PageHeader from "../../components/common/PageHeader";
 import AppSnackbar from "../../components/common/AppSnackbar";
@@ -110,6 +111,19 @@ const buildSubmissionPayload = (row, formFields) => {
 };
 
 // Fields with bulkApply get a "set all rows" selector on multi-row Add.
+// Field-level rules (currently: mobile numbers must be 10 digits).
+const findFieldRuleErrors = (rows, formFields) =>
+  rows.map((row) => {
+    const errors = {};
+    formFields
+      .filter((field) => field.type === "mobile")
+      .forEach((field) => {
+        const message = getMobileNumberError(row[field.name]);
+        if (message) errors[field.name] = message;
+      });
+    return errors;
+  });
+
 const getBulkApplyFields = (formFields) =>
   formFields.filter((field) => field.bulkApply && field.type === "select");
 
@@ -178,7 +192,8 @@ const ModuleForm = ({ configKey, config }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEdit, config.apiGroup, config.moduleName]);
 
-  const handleRowFieldChange = (rowIndex, field, value) => {
+  const handleRowFieldChange = (rowIndex, field, rawValue) => {
+    const value = field.type === "mobile" ? sanitizeMobileNumber(rawValue) : rawValue;
     setRows((prev) =>
       prev.map((row, index) => (index === rowIndex ? applyAutoFill(row, field, value) : row))
     );
@@ -331,6 +346,12 @@ const ModuleForm = ({ configKey, config }) => {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    const fieldRuleErrors = findFieldRuleErrors(rows, config.formFields);
+    if (hasAnyError(fieldRuleErrors)) {
+      setRowErrors(fieldRuleErrors);
+      setSnackbar({ open: true, severity: "error", message: "Please fix the highlighted field(s) before saving." });
+      return;
+    }
     if (isEdit) {
       await handleEditSubmit();
     } else {
@@ -404,13 +425,17 @@ const ModuleForm = ({ configKey, config }) => {
       <Grid item xs={12} sm={field.multiline ? 12 : 6} key={field.name}>
         <TextField
           fullWidth
-          type={field.type || "text"}
+          type={field.type === "mobile" ? "tel" : field.type || "text"}
           label={field.label}
           required={field.required}
           disabled={readOnly}
           multiline={Boolean(field.multiline)}
           minRows={field.multiline ? 2 : undefined}
-          slotProps={field.maxLength ? { htmlInput: { maxLength: field.maxLength } } : undefined}
+          slotProps={
+            field.type === "mobile"
+              ? { htmlInput: MOBILE_INPUT_PROPS }
+              : field.maxLength ? { htmlInput: { maxLength: field.maxLength } } : undefined
+          }
           value={value}
           error={Boolean(fieldError)}
           helperText={

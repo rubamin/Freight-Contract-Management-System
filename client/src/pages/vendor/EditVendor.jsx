@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Box, Paper } from "@mui/material";
 import { useDispatch } from "react-redux";
 import { useNavigate, useParams } from "react-router-dom";
+import { getMobileNumberError } from "../../utils/mobileNumber";
 
 import PageHeader from "../../components/common/PageHeader";
 import AppSnackbar from "../../components/common/AppSnackbar";
@@ -149,6 +150,11 @@ const EditVendor = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const mobileError = getMobileNumberError(formData.MobileNo);
+    if (mobileError) {
+      setSnackbar({ open: true, message: mobileError, severity: "error" });
+      return;
+    }
     setLoading(true);
 
     try {

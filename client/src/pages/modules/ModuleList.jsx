@@ -48,6 +48,14 @@ const ModuleList = ({ configKey }) => {
   const [feedback, setFeedback] = useState({ open: false, severity: "success", message: "" });
 
   const debouncedSearch = useDebounce(search, 500);
+
+  // The same page serves every master: switching to another master starts
+  // with an empty search on its first page.
+  useEffect(() => {
+    setSearch("");
+    setPage(0);
+  }, [configKey]);
+
   const stateKey = config.stateKey || config.moduleName;
   const rows = recordsByModule[stateKey] || [];
   const totalRecords = totalRecordsByModule[stateKey] || 0;
@@ -265,7 +273,11 @@ const ModuleList = ({ configKey }) => {
           size="small"
           placeholder={`Search ${config.title}`}
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => {
+            // A new search starts again from the first page.
+            setPage(0);
+            setSearch(event.target.value);
+          }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">

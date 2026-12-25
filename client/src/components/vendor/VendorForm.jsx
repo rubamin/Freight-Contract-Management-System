@@ -15,6 +15,7 @@ import {
   SYSTEM_REMARKS_LABEL,
   SYSTEM_REMARKS_HELPER,
 } from "../../constants/remarks";
+import { MOBILE_INPUT_PROPS, getMobileNumberError, sanitizeMobileNumber } from "../../utils/mobileNumber";
 
 const VendorForm = ({
   formData,
@@ -95,7 +96,14 @@ const VendorForm = ({
             label="Mobile Number"
             name="MobileNo"
             value={formData.MobileNo}
-            onChange={handleChange}
+            error={Boolean(getMobileNumberError(formData.MobileNo))}
+            helperText={getMobileNumberError(formData.MobileNo) || " "}
+            slotProps={{ htmlInput: MOBILE_INPUT_PROPS }}
+            onChange={(event) =>
+              handleChange({
+                target: { name: "MobileNo", value: sanitizeMobileNumber(event.target.value) },
+              })
+            }
           />
         </Grid>
          <Grid size={{ xs: 12 , md: 6 }}>

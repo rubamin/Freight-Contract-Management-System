@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import {
     Box,
     Typography,
@@ -17,14 +17,14 @@ import {
 import PhotoCamera from '@mui/icons-material/PhotoCamera';
 import SaveIcon from '@mui/icons-material/Save';
 import { useDispatch, useSelector } from 'react-redux';
-import { useLocation } from 'react-router-dom';
 import { fetchProfile } from '../../redux/slices/authSlice';
 import * as userService from '../../services/userService';
 import { SERVER_ORIGIN } from '../../constants/appConfig';
 import PageHeader from '../../components/common/PageHeader';
 import { UPLOAD_RULES, findUploadRuleViolation } from '../../constants/uploadRules';
 import UploadRequirementsHint from '../../components/common/UploadRequirementsHint';
-import ChangePasswordCard, { CHANGE_PASSWORD_ANCHOR } from '../../components/auth/ChangePasswordCard';
+import UserSettings from '../Setting/UserSettings';
+import { MOBILE_INPUT_PROPS, getMobileNumberError, sanitizeMobileNumber } from '../../utils/mobileNumber';
 
 const buildPhotoUrl = (relativePath) => {
     if (!relativePath) return null;
@@ -39,27 +39,21 @@ export default function Profile() {
     const [formData, setFormData] = useState({
         FullName: user?.FullName || '',
         Email: user?.Email || '',
+        MobileNo: user?.MobileNo || '',
     });
     const [photoFile, setPhotoFile] = useState(null);
     const [photoPreviewUrl, setPhotoPreviewUrl] = useState(buildPhotoUrl(user?.ProfilePhotoUrl));
     const [isSavingProfile, setIsSavingProfile] = useState(false);
 
     const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
-    const location = useLocation();
-
-    // "Change password" in the user menu opens this page at that card.
-    useEffect(() => {
-        if (location.hash === `#${CHANGE_PASSWORD_ANCHOR}`) {
-            document.getElementById(CHANGE_PASSWORD_ANCHOR)?.scrollIntoView({ behavior: 'smooth' });
-        }
-    }, [location.hash]);
 
     const showSnackbar = (message, severity = 'success') => {
         setSnackbar({ open: true, message, severity });
     };
 
     const handleFieldChange = (field) => (e) => {
-        setFormData((prev) => ({ ...prev, [field]: e.target.value }));
+        const value = field === 'MobileNo' ? sanitizeMobileNumber(e.target.value) : e.target.value;
+        setFormData((prev) => ({ ...prev, [field]: value }));
     };
 
     const handlePhotoSelect = (e) => {
@@ -78,6 +72,11 @@ export default function Profile() {
 
     const handleSaveProfile = async (e) => {
         e.preventDefault();
+        const mobileError = getMobileNumberError(formData.MobileNo);
+        if (mobileError) {
+            showSnackbar(mobileError, 'error');
+            return;
+        }
         setIsSavingProfile(true);
 
         try {
@@ -87,6 +86,7 @@ export default function Profile() {
                 payload = new FormData();
                 payload.append('FullName', formData.FullName);
                 payload.append('Email', formData.Email);
+                payload.append('MobileNo', formData.MobileNo);
                 payload.append('profilePhoto', photoFile);
             } else {
                 payload = formData;
@@ -108,9 +108,9 @@ export default function Profile() {
     return (
         <Box sx={{ maxWidth: 900, mx: 'auto' }}>
             <PageHeader
-                title="My Profile"
-                subtitle="Your personal details, photo and password"
-                breadcrumbs={[{ label: 'My Profile' }]}
+                title="My Profile & Settings"
+                subtitle="Your personal details, photo, notifications and access"
+                breadcrumbs={[{ label: 'My Profile & Settings' }]}
             />
 
             {/* --- PROFILE DETAILS CARD --- */}
@@ -187,6 +187,18 @@ export default function Profile() {
                             <Grid item xs={12} sm={6}>
                                 <TextField
                                     fullWidth
+                                    label="Mobile No"
+                                    value={formData.MobileNo}
+                                    onChange={handleFieldChange('MobileNo')}
+                                    error={Boolean(getMobileNumberError(formData.MobileNo))}
+                                    helperText={getMobileNumberError(formData.MobileNo) || undefined}
+                                    slotProps={{ htmlInput: MOBILE_INPUT_PROPS }}
+                                />
+                            </Grid>
+
+                            <Grid item xs={12} sm={6}>
+                                <TextField
+                                    fullWidth
                                     label="Role"
                                     value={user?.role?.RoleName || '-'}
                                     InputProps={{ readOnly: true }}
@@ -209,8 +221,8 @@ export default function Profile() {
                 </CardContent>
             </Card>
 
-            {/* --- CHANGE PASSWORD CARD --- */}
-            <ChangePasswordCard />
+            {/* --- SETTINGS (notifications, default plant, request access) --- */}
+            <UserSettings embedded />
 
             <Snackbar
                 open={snackbar.open}

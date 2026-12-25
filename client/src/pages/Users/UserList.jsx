@@ -204,7 +204,11 @@ const UserList = () => {
           size="small"
           placeholder="Search users"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            // A new search starts again from the first page.
+            setPage(0);
+            setSearch(e.target.value);
+          }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">

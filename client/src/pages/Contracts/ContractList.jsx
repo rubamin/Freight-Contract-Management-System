@@ -394,7 +394,7 @@ const ContractList = () => {
             <TextField
               fullWidth
               size="small"
-              placeholder="Search Contact Person, PAN..."
+              placeholder="Search Contract No, Vendor, Contact Person, PAN..."
               value={search}
               onChange={(e) => {
                 queueMicrotask(() => {
@@ -475,6 +475,20 @@ const ContractList = () => {
                 value={filters.validFrom}
                 onChange={handleFilterChange}
                 slotProps={{ inputLabel: { shrink: true } }}
+              />
+            </Box>
+
+            {/* Validity To Date */}
+            <Box sx={{ flex: { xs: "1 1 100%", md: "1 1 calc(33.333% - 16px)" } }}>
+              <TextField
+                fullWidth
+                size="small"
+                type="date"
+                label="Validity To"
+                name="validTo"
+                value={filters.validTo}
+                onChange={handleFilterChange}
+                slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: filters.validFrom || undefined } }}
               />
             </Box>
           </Box>

@@ -56,8 +56,12 @@ export const isFilterActive = (filter) => {
   return ["text", "min", "max", "from", "to"].some((key) => !isBlank(filter[key]));
 };
 
-const matchesText = (value, { text }) =>
-  isBlank(text) || String(value ?? "").toLowerCase().includes(String(text).trim().toLowerCase());
+// Matches the cell as stored or as shown (same text the global search uses).
+const matchesText = (value, { text }, type) => {
+  const needle = String(text ?? "").trim().toLowerCase();
+  if (!needle) return true;
+  return String(value ?? "").toLowerCase().includes(needle) || formatCell(value, type).toLowerCase().includes(needle);
+};
 
 const matchesValues = (value, { values }) =>
   !values?.length || values.includes(isBlank(value) ? EMPTY_CELL : String(value));
@@ -81,7 +85,7 @@ const matchesColumn = (row, column, filter) => {
   if (column.type === REPORT_COLUMN_TYPES.ENUM) return matchesValues(value, filter);
   if (NUMERIC_COLUMN_TYPES.includes(column.type)) return matchesRange(value, filter);
   if (DATE_COLUMN_TYPES.includes(column.type)) return matchesDateRange(value, filter);
-  return matchesText(value, filter);
+  return matchesText(value, filter, column.type);
 };
 
 const matchesSearch = (row, columns, search) => {

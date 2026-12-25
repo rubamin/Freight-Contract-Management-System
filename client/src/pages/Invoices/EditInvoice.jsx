@@ -408,6 +408,10 @@ export default function EditInvoice() {
 
             if (field === 'gstNo') updatedRow.gstNo = value.toUpperCase().trim();
 
+            // The loaded VehicleTypeID belongs to the invoice's original
+            // vehicle type; drop it so the server saves the new choice.
+            if (field === 'vehicleType') updatedRow.vehicleTypeId = '';
+
             // Picking a new Location (Location Master) keeps the displayed
             // locationName in sync with the LocationID that will actually
             // be submitted.
@@ -468,8 +472,9 @@ export default function EditInvoice() {
                 ...row,
                 vendorId,
                 vendorName,
-                gstNo: defaultGst ? (defaultGst.GSTNumber || '').toUpperCase().trim() : row.gstNo,
-                vendorGstId: defaultGst ? defaultGst.VendorGSTID : row.vendorGstId,
+                // The previous vendor's GST must not stay on a newly picked vendor.
+                gstNo: defaultGst ? (defaultGst.GSTNumber || '').toUpperCase().trim() : '',
+                vendorGstId: defaultGst ? defaultGst.VendorGSTID : null,
                 // A destination of the previous vendor's contract is not valid for the new vendor.
                 to: Number(vendorId) === Number(row.vendorId) ? row.to : ''
             };

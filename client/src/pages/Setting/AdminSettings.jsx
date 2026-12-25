@@ -104,6 +104,27 @@ export default function AdminSettings() {
     // did nothing at all.
     const term = searchTerm.trim().toLowerCase();
     const matches = (name) => !term || String(name || '').toLowerCase().includes(term);
+    const locationMatches = (l) => matches(l.LocationName) || (term && String(l.ProfitCenterCode || '').toLowerCase().includes(term));
+
+    // While searching, only the matching branches are shown: everything
+    // under a matching item, and only the matching children otherwise.
+    const visibleLocations = (p, parentMatched) => {
+        const all = metadata.locations.filter(l => l.PlantHierarchyID === p.PlantHierarchyID);
+        return !term || parentMatched ? all : all.filter(locationMatches);
+    };
+    const visiblePlants = (s, parentMatched) => {
+        const all = metadata.plants.filter(p => p.SBUID === s.SBUID);
+        if (!term || parentMatched) return all;
+        return all.filter(p => matches(p.PlantName) || visibleLocations(p, false).length > 0);
+    };
+    const visibleSbus = (c) => {
+        const all = metadata.sbus.filter(s => s.CompanyID === c.CompanyID);
+        if (!term || matches(c.CompanyName)) return all;
+        return all.filter(s => matches(s.SBUName) || visiblePlants(s, false).length > 0);
+    };
+    // Companies opened by the user; every shown company is open while searching.
+    const [openCompanyIds, setOpenCompanyIds] = useState([]);
+    const toggleCompany = (companyId) => setOpenCompanyIds(prev => (prev.includes(companyId) ? prev.filter(id => id !== companyId) : [...prev, companyId]));
 
     const filteredCompanies = useMemo(() => {
         if (!term) return metadata.companies;
@@ -116,7 +137,7 @@ export default function AdminSettings() {
                 return plantsUnder.some(p => {
                     if (matches(p.PlantName)) return true;
                     const locationsUnder = metadata.locations.filter(l => l.PlantHierarchyID === p.PlantHierarchyID);
-                    return locationsUnder.some(l => matches(l.LocationName));
+                    return locationsUnder.some(locationMatches);
                 });
             });
         });
@@ -211,7 +232,8 @@ export default function AdminSettings() {
                                 {filteredCompanies.map(c => (
                                     <Accordion
                                         key={c.CompanyID}
-                                        defaultExpanded={Boolean(term)}
+                                        expanded={Boolean(term) || openCompanyIds.includes(c.CompanyID)}
+                                        onChange={() => toggleCompany(c.CompanyID)}
                                         disableGutters
                                         sx={{ borderRadius: 1.5, border: '1px solid #e2e8f0', '&:before': { display: 'none' }, boxShadow: 'none' }}
                                     >
@@ -231,7 +253,7 @@ export default function AdminSettings() {
                                             {metadata.sbus.filter(s => s.CompanyID === c.CompanyID).length === 0 && (
                                                 <Typography variant="caption" sx={{ color: '#9ca3af', pl: 1 }}>No SBUs yet under this company.</Typography>
                                             )}
-                                            {metadata.sbus.filter(s => s.CompanyID === c.CompanyID).map(s => (
+                                            {visibleSbus(c).map(s => (
                                                 <Box key={s.SBUID} sx={{ pl: 1.5, borderLeft: '3px solid #93c5fd', mb: 1.5 }}>
                                                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.5, pl: 1 }}>
                                                         <Typography variant="body2" sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -245,7 +267,7 @@ export default function AdminSettings() {
                                                         </Box>
                                                     </Box>
 
-                                                    {metadata.plants.filter(p => p.SBUID === s.SBUID).map(p => (
+                                                    {visiblePlants(s, matches(c.CompanyName) || matches(s.SBUName)).map(p => (
                                                         <Box key={p.PlantHierarchyID} sx={{ pl: 1.5, borderLeft: '3px solid #fcd34d', ml: 1, my: 1 }}>
                                                             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: 0.5, pl: 1, bgcolor: '#fffbeb', borderRadius: 1 }}>
                                                                 <Typography variant="body2" sx={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -258,7 +280,7 @@ export default function AdminSettings() {
                                                             </Box>
 
                                                             {/* Locations under Plant */}
-                                                            {metadata.locations.filter(l => l.PlantHierarchyID === p.PlantHierarchyID).map(l => {
+                                                            {visibleLocations(p, matches(c.CompanyName) || matches(s.SBUName) || matches(p.PlantName)).map(l => {
                                                                 const accountNames = accountsOf(l.LocationID);
                                                                 return (
                                                                     <Box key={l.LocationID} sx={{ pl: 1.5, borderLeft: '3px solid #fca5a5', ml: 1, my: 1 }}>

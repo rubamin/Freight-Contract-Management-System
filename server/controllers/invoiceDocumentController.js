@@ -983,6 +983,9 @@ const updateInvoices = async (req, res) => {
       });
 
       const gstNumber = String(row.gstNo || "").trim().toUpperCase();
+      // Invoice / Bill No is editable on the Edit Invoice page; a blank
+      // value keeps the stored one.
+      const invoiceNumber = String(row.invoiceNo ?? "").trim() || existingInvoice.InvoiceNumber;
       const CustomerName = String(
         row.customerName === undefined ? existingInvoice.CustomerName || "" : row.customerName || ""
       ).trim();
@@ -990,7 +993,13 @@ const updateInvoices = async (req, res) => {
       const lrDateFormatted = normalizeOptionalDateForDb(row.lrDate);
       const lrNo = String(row.lrNo || existingInvoice.LRNumber || "").trim();
       const soNumber = row.soNumber !== undefined ? normalizeSoNumber(row.soNumber) : existingInvoice.SONumber;
-      const inputVehicleType = row.vehicleTypeId || row.vehicleType || existingInvoice.VehicleTypeID || null;
+      // The Vehicle Type name the user picked wins over the ID the page
+      // loaded with: that ID is the invoice's original vehicle type, so
+      // preferring it meant a changed Vehicle Type was never saved.
+      const vehicleTypeSent = row.vehicleType !== undefined || row.vehicleTypeId !== undefined;
+      const inputVehicleType = vehicleTypeSent
+        ? String(row.vehicleType || "").trim() || row.vehicleTypeId || null
+        : existingInvoice.VehicleTypeID || null;
       const typeFields = readContractTypeFields(row, existingInvoice);
       const storedCity = typeFields.contractType === CONTRACT_TYPES.FTL_INBOUND ? existingInvoice.FromStation : existingInvoice.ToStation;
       const city = String(row.toStation || storedCity || "").trim();
@@ -1001,9 +1010,9 @@ const updateInvoices = async (req, res) => {
       const detainCharge = row.detainCharge !== undefined ? parseFloat(row.detainCharge || 0) : parseFloat(existingInvoice.DetainCharges || 0);
       const extraCharge = row.extraCharge !== undefined ? parseFloat(row.extraCharge || 0) : parseFloat(existingInvoice.ExtraCharges || 0);
       const totalBilledAmount = row.total !== undefined ? parseFloat(row.total || 0) : parseFloat(existingInvoice.TotalInvoiceAmount || 0);
-      assertMinimumFreightCharge(freightCharge, row.invoiceNo || existingInvoice.InvoiceNumber);
+      assertMinimumFreightCharge(freightCharge, invoiceNumber);
       assertPartyForCharges(typeFields, CustomerName, detainCharge, extraCharge);
-      assertVehicleTypeProvided(typeFields, inputVehicleType, existingInvoice.InvoiceNumber);
+      assertVehicleTypeProvided(typeFields, inputVehicleType, invoiceNumber);
       const userRemarks = row.userRemarks !== undefined ? normalizeUserRemark(row.userRemarks) : existingInvoice.UserRemarks;
       const preApproval = String(row.preAppr !== undefined ? row.preAppr : (existingInvoice.IsPreApproved ? "Yes" : "No")).trim();
       const isPreApproved = preApproval.toLowerCase() === "yes" || preApproval === "1" || preApproval === true;
@@ -1011,7 +1020,7 @@ const updateInvoices = async (req, res) => {
         typeFields,
         isPreApproved,
         [existingInvoice.Doc1Path, existingInvoice.Doc2Path, existingInvoice.Doc3Path, newDoc1Path, newDoc2Path, newDoc3Path],
-        existingInvoice.InvoiceNumber
+        invoiceNumber
       );
 
       // Vendor/GST: only re-resolve if a GST number was actually provided
@@ -1024,6 +1033,10 @@ const updateInvoices = async (req, res) => {
         vendor = resolved.vendor;
         vendorGst = resolved.vendorGst;
         extractedPAN = resolved.extractedPAN;
+      } else if (row.vendorId) {
+        // A vendor picked without any GST record on file.
+        vendor = { VendorID: Number(row.vendorId), VendorName: null };
+        vendorGst = { VendorGSTID: null };
       }
 
       const vehicleTypeResult = await resolveVehicleTypeFromInput(inputVehicleType, transaction);
@@ -1083,20 +1096,20 @@ const updateInvoices = async (req, res) => {
       const { targetContractId } = rawAuditResult;
       const { finalAuditDecision, auditRemarks, variance } = applyPreApprovedOverride(isPreApproved, rawAuditResult);
       const selectedApproverUserId = row.approverUserId
-        ? await resolveSelectedApprover(row.approverUserId, resolvedLocationId, existingInvoice.InvoiceNumber)
+        ? await resolveSelectedApprover(row.approverUserId, resolvedLocationId, invoiceNumber)
         : existingInvoice.SelectedApproverUserID;
       const divisionId = await resolveInvoiceDivision({
         row,
         locationId: resolvedLocationId,
         currentDivisionId: existingInvoice.DivisionSBUID,
-        invoiceNo: existingInvoice.InvoiceNumber,
+        invoiceNo: invoiceNumber,
       }, transaction);
 
       if (finalAuditDecision === VERIFICATION_STATUS_DISCREPANCY) {
         await safeNotify({
           type: NOTIFICATION_TYPE_DISCREPANCY_DETECTED,
           userIds: [req.user?.UserID],
-          message: `Discrepancy detected on invoice ${existingInvoice.InvoiceNumber}: ${auditRemarks}`,
+          message: `Discrepancy detected on invoice ${invoiceNumber}: ${auditRemarks}`,
         }, transaction);
       }
 
@@ -1104,6 +1117,7 @@ const updateInvoices = async (req, res) => {
       const systemRemark = buildInvoiceSystemRemark({ auditRemarks, audit: rawAuditResult, billed: totalBilledAmount, expected: totalExpectedPrice, editedBy: req.user });
 
       await existingInvoice.update({
+        InvoiceNumber: invoiceNumber,
         CustomerName: CustomerName || null,
         InvoiceDate: invoiceDateFormatted,
         LRDate: lrDateFormatted,

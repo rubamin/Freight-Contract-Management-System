@@ -24,17 +24,34 @@ const assertValidModuleConfig = (config) => {
   }
 };
 
-const buildWhere = (search, searchFields = []) => {
-  if (!search || !searchFields.length) {
+// SQL Server LIKE wildcards typed by the user (%, _, [) are matched literally.
+const escapeLike = (text) => text.replace(/[[%_]/g, (char) => `[${char}]`);
+
+const TEXT_TYPE_KEYS = ["STRING", "TEXT", "CHAR", "CITEXT"];
+const isTextAttribute = (model, field) => {
+  const typeKey = getAttributeTypeKey(model?.rawAttributes?.[field]);
+  return !typeKey || TEXT_TYPE_KEYS.some((key) => typeKey.startsWith(key));
+};
+
+// Text search box of a list. The term is trimmed, and number columns (e.g.
+// Weight, Capacity) are cast to text so typing "20" finds 20 / 20.00.
+// searchExtra (optional, per module) adds clauses for related tables,
+// e.g. an invoice's vendor name: (escapedPattern) => [whereClause, ...].
+const buildWhere = (search, searchFields = [], model = null, searchExtra = null) => {
+  const term = String(search ?? "").trim();
+  if (!term || (!searchFields.length && !searchExtra)) {
     return {};
   }
 
+  const pattern = `%${escapeLike(term)}%`;
   return {
-    [Op.or]: searchFields.map((field) => ({
-      [field]: {
-        [Op.like]: `%${search}%`,
-      },
-    })),
+    [Op.or]: [...searchFields.map((field) => {
+      if (!model || isTextAttribute(model, field)) {
+        return { [field]: { [Op.like]: pattern } };
+      }
+      const column = model.sequelize.col(`${model.name}.${model.rawAttributes[field]?.field || field}`);
+      return model.sequelize.where(model.sequelize.cast(column, "NVARCHAR(100)"), { [Op.like]: pattern });
+    }), ...(searchExtra ? searchExtra(pattern) : [])],
   };
 };
 
@@ -121,7 +138,7 @@ const getAll = async (config, query = {}, user) => {
   const selectedSortOrder =
     String(sortOrder).toUpperCase() === "ASC" ? "ASC" : "DESC";
 
-  const searchWhere = buildWhere(search, config.searchFields);
+  const searchWhere = buildWhere(search, config.searchFields, config.model, config.searchExtra);
   const extraWhere = config.buildExtraWhere ? config.buildExtraWhere(query) : {};
   const accessWhere = config.buildAccessWhere ? await config.buildAccessWhere(user) : null;
 

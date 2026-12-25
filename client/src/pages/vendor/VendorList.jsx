@@ -3,7 +3,9 @@ import {
   Box, 
   IconButton, 
   Button,
-  Paper
+  Paper,
+  TextField,
+  MenuItem
 } from "@mui/material";
 import {
   Add,
@@ -72,6 +74,9 @@ const VendorList = () => {
 
   /* Advance Layer Filtering Controls States */
   const [showFilters, setShowFilters] = useState(false);
+  // Applied status filter, and the one being picked in the filter panel.
+  const [statusFilter, setStatusFilter] = useState("");
+  const [draftStatusFilter, setDraftStatusFilter] = useState("");
 
   /* Effect Hook to Load Paginated Vendors from Server API Endpoint */
   useEffect(() => {
@@ -80,11 +85,12 @@ const VendorList = () => {
         page: page + 1,
         pageSize,
         search: debouncedSearch,
+        status: statusFilter,
         sortField: sortModel[0]?.field || "VendorID",
         sortOrder: sortModel[0]?.sort?.toUpperCase() || "DESC",
       })
     );
-  }, [dispatch, page, pageSize, debouncedSearch, sortModel]);
+  }, [dispatch, page, pageSize, debouncedSearch, statusFilter, sortModel]);
 
   /* Trigger Dialog Window for deleting profile record row item */
   const handleDeleteClick = (id) => {
@@ -104,6 +110,7 @@ const VendorList = () => {
             page: page + 1,
             pageSize,
             search: debouncedSearch,
+            status: statusFilter,
             sortField: sortModel[0]?.field || "VendorID",
             sortOrder: sortModel[0]?.sort?.toUpperCase() || "DESC",
           })
@@ -194,6 +201,7 @@ const VendorList = () => {
             page: page + 1,
             pageSize,
             search: debouncedSearch,
+            status: statusFilter,
             sortField: sortModel[0]?.field || "VendorID",
             sortOrder: sortModel[0]?.sort?.toUpperCase() || "DESC",
           })
@@ -324,14 +332,19 @@ const VendorList = () => {
       <SearchPanel
         sx={{ mb: 0 }}
         value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search Vendor Name, Vendor Code, PAN, Mobile or Email..."
+        onChange={(e) => {
+          // A new search starts again from the first page.
+          setPage(0);
+          setSearch(e.target.value);
+        }}
+        placeholder="Search Vendor Name, Vendor Code, PAN, GST, Mobile or Email..."
         onRefresh={() =>
           dispatch(
             fetchVendors({
               page: page + 1,
               pageSize,
               search: debouncedSearch,
+              status: statusFilter,
               sortField: sortModel[0]?.field || "VendorID",
               sortOrder: sortModel[0]?.sort?.toUpperCase() || "DESC",
             })
@@ -351,8 +364,31 @@ const VendorList = () => {
       </Paper>
 
       {/* Filters context expansion container wrapper panel node */}
-      <FilterPanel open={showFilters} onApply={() => {}} onReset={() => {}}>
-        {/* Future Filters layout settings inside here */}
+      <FilterPanel
+        open={showFilters}
+        onApply={() => {
+          setPage(0);
+          setStatusFilter(draftStatusFilter);
+        }}
+        onReset={() => {
+          setPage(0);
+          setSearch("");
+          setDraftStatusFilter("");
+          setStatusFilter("");
+        }}
+      >
+        <TextField
+          select
+          size="small"
+          label="Status"
+          value={draftStatusFilter}
+          onChange={(e) => setDraftStatusFilter(e.target.value)}
+          sx={{ minWidth: 220 }}
+        >
+          <MenuItem value="">All</MenuItem>
+          <MenuItem value="active">Active</MenuItem>
+          <MenuItem value="inactive">Inactive</MenuItem>
+        </TextField>
       </FilterPanel>
 
       {/* Master Content Data Table Display Card component using CustomDataGrid */}

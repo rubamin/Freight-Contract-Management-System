@@ -7,7 +7,7 @@ const updateProfileSchema = Joi.object({
     "string.email": "Invalid Email Address.",
     "string.empty": "Email is required.",
   }),
-  MobileNo: Joi.string().trim().max(20).allow("").optional(),
+  MobileNo: Joi.string().trim().pattern(/^\d{10}$/).allow("").optional().messages({ "string.pattern.base": "Mobile number must be exactly 10 digits." }),
 });
 
 const validateUpdateProfile = (req, res, next) => {
