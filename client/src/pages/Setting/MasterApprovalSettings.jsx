@@ -21,7 +21,9 @@ import AppSnackbar from "../../components/common/AppSnackbar";
 import LoadingOverlay from "../../components/common/LoadingOverlay";
 import ModuleIcon from "../../components/common/ModuleIcon";
 import ApproverPicker from "../../components/masterApproval/ApproverPicker";
+import SetupImportButton from "../../components/common/SetupImportButton";
 import usePermissions from "../../hooks/usePermissions";
+import { SETUP_IMPORT_TYPES } from "../../constants/setupImport";
 import { getMasterApprovalSettings, saveMasterApprovalSettings } from "../../services/masterApprovalService";
 
 const idsOf = (users) => (users || []).map((user) => Number(user.UserID));
@@ -213,7 +215,7 @@ function MasterApprovalSettingsPage() {
     setModules(editable);
   };
 
-  useEffect(() => {
+  const loadSettings = () =>
     getMasterApprovalSettings()
       .then((data) => {
         applySettings(data?.modules || []);
@@ -221,6 +223,10 @@ function MasterApprovalSettingsPage() {
       })
       .catch((error) => notify(error?.response?.data?.message || "Failed to load the master approval workflow.", "error"))
       .finally(() => setLoading(false));
+
+  useEffect(() => {
+    loadSettings();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const isDirty = useMemo(() => JSON.stringify(modules) !== JSON.stringify(savedModules), [modules, savedModules]);
@@ -256,6 +262,7 @@ function MasterApprovalSettingsPage() {
         title="Master Approval Workflow"
         subtitle="Choose which master changes wait for approval before they are saved, and who approves them."
         breadcrumbs={[{ label: "Dashboard", path: "/dashboard" }, { label: "Master Approval Workflow" }]}
+        actions={<SetupImportButton types={[SETUP_IMPORT_TYPES.MASTER_APPROVAL]} onSaved={loadSettings} disabled={isDirty || saving} />}
       />
 
       <Alert icon={<InfoOutlined />} severity="info" sx={{ mb: 3, borderRadius: 1.5 }}>

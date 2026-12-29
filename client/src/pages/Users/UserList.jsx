@@ -16,10 +16,15 @@ import AppSnackbar from "../../components/common/AppSnackbar";
 import CustomDataGrid from "../../components/common/CustomDataGrid";
 import DeleteDialog from "../../components/common/DeleteDialog";
 import EmailPasswordDialog from "../../components/users/EmailPasswordDialog";
+import SetupImportButton from "../../components/common/SetupImportButton";
 import useAuth from "../../hooks/useAuth";
 import useDebounce from "../../hooks/useDebounce";
 import usePermissions from "../../hooks/usePermissions";
+import { SETUP_IMPORT_TYPES } from "../../constants/setupImport";
 import * as userService from "../../services/userService";
+
+// Everything the User form sets, as three separate Excel files.
+const USER_IMPORT_TYPES = [SETUP_IMPORT_TYPES.USERS, SETUP_IMPORT_TYPES.MODULE_PERMISSIONS, SETUP_IMPORT_TYPES.LOCATION_ACCESS];
 
 const UserList = () => {
   const navigate = useNavigate();
@@ -194,6 +199,7 @@ const UserList = () => {
       <PageHeader
         title="User Master"
         breadcrumbs={[{ label: "Dashboard", path: "/dashboard" }, { label: "User Master" }]}
+        actions={isAdmin && <SetupImportButton types={USER_IMPORT_TYPES} onSaved={loadUsers} />}
         buttonText="Add User"
         onButtonClick={() => navigate("/admin/users/add")}
       />

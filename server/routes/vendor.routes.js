@@ -8,6 +8,7 @@ const {
 } = require("../validations/vendor.validation");
 const authMiddleware = require("../middleware/authMiddleware");
 const upload = require("../middleware/uploadMiddelware"); // Import upload middleware supporting vendorExcel
+const { requireModulePermission } = require("../middleware/permissionMiddleware");
 const { holdForApproval } = require("../middleware/masterApprovalMiddleware");
 const { MODULE_KEYS } = require("../constants/modules");
 const { MASTER_ACTIONS, MASTER_REQUEST_OPERATIONS } = require("../constants/masterApproval");
@@ -23,6 +24,7 @@ router.use(authMiddleware);
 // Bulk Upload Vendors from Excel Spreadsheet
 router.post(
   "/bulk-upload",
+  requireModulePermission(MODULE_KEYS.VENDOR_MASTER, "add"),
   upload.vendorExcel,
   holdForApproval(MODULE_KEYS.VENDOR_MASTER, MASTER_ACTIONS.ADD, MASTER_REQUEST_OPERATIONS.BULK),
   vendorController.bulkUploadVendors

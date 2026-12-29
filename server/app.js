@@ -18,6 +18,7 @@ const accessRequestRoutes = require('./routes/accessRequestRoutes');
 const approvalWorkflowRoutes = require('./routes/approvalWorkflowRoutes');
 const masterApprovalRoutes = require('./routes/masterApprovalRoutes');
 const approvalMatrixRoutes = require('./routes/approvalMatrixRoutes');
+const setupImportRoutes = require('./routes/setupImportRoutes');
 const emailTemplateRoutes = require('./routes/emailTemplateRoutes');
 const systemRemarkRoutes = require('./routes/systemRemarkRoutes');
 const dataToolsRoutes = require('./routes/dataToolsRoutes');
@@ -58,6 +59,7 @@ app.use('/api/access-requests', accessRequestRoutes);
 app.use('/api/approval-workflow', approvalWorkflowRoutes);
 app.use('/api/master-approvals', masterApprovalRoutes);
 app.use('/api/approval-matrix', approvalMatrixRoutes);
+app.use('/api/setup-import', setupImportRoutes);
 // Main Admin tools
 app.use('/api/admin/email-templates', emailTemplateRoutes);
 app.use('/api/admin/system-remarks', systemRemarkRoutes);

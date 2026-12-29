@@ -15,9 +15,12 @@ import SaveIcon from '@mui/icons-material/Save';
 import SearchIcon from '@mui/icons-material/Search';
 import SettingsSuggestIcon from '@mui/icons-material/SettingsSuggest';
 import PageHeader from '../../components/common/PageHeader';
+import SetupImportButton from '../../components/common/SetupImportButton';
 import StatCard from '../../components/common/StatCard';
 import { Link as RouterLink } from 'react-router-dom';
 import api from '../../services/api';
+import usePermissions from '../../hooks/usePermissions';
+import { SETUP_IMPORT_TYPES } from '../../constants/setupImport';
 import { APPROVAL_MATRIX_PATH } from '../../constants/approvalMatrix';
 
 // Human-friendly copy shown at the top of the right-hand form panel,
@@ -44,6 +47,7 @@ const FORM_COPY = {
 };
 
 export default function AdminSettings() {
+    const { isAdmin } = usePermissions();
     const [metadata, setMetadata] = useState({ companies: [], sbus: [], plants: [], locations: [], users: [], divisions: [], accounts: [] });
     const [message, setMessage] = useState({ type: '', text: '' });
     const [searchTerm, setSearchTerm] = useState('');
@@ -156,6 +160,7 @@ export default function AdminSettings() {
                     { label: 'Dashboard', path: '/dashboard' },
                     { label: 'Hierarchy & Profit Centers' },
                 ]}
+                actions={isAdmin && <SetupImportButton types={[SETUP_IMPORT_TYPES.HIERARCHY]} onSaved={fetchMetadata} />}
             />
 
             <Alert severity="info" sx={{ mb: 3 }} action={<Button component={RouterLink} to={APPROVAL_MATRIX_PATH} size="small" sx={{ textTransform: 'none' }}>Open Approval Matrix</Button>}>

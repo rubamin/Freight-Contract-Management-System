@@ -80,6 +80,11 @@ const BulkUploadModal = ({
         {uploadMessage && (
           <Alert severity={uploadMessage.type} sx={{ mt: 2 }}>
             {uploadMessage.text}
+            {uploadMessage.errors?.length > 0 && (
+              <Box component="ul" sx={{ m: 0, pl: 2.5, maxHeight: 200, overflowY: "auto" }}>
+                {uploadMessage.errors.map((error, index) => <li key={index}>Row {error.row}: {error.message}</li>)}
+              </Box>
+            )}
           </Alert>
         )}
       </DialogContent>

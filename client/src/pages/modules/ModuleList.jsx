@@ -20,6 +20,8 @@ import BulkUploadModal from "../../components/common/BulkUploadModal";
 import useDebounce from "../../hooks/useDebounce";
 import usePermissions from "../../hooks/usePermissions";
 import { moduleConfigs } from "../../constants/moduleConfigs";
+import { downloadMasterTemplate } from "../../utils/bulkTemplate";
+import { toBulkUploadMessage } from "../../utils/bulkUploadMessage";
 import * as moduleService from "../../services/moduleService";
 import {
   fetchModuleRecords,
@@ -28,7 +30,7 @@ import {
 
 const ModuleList = ({ configKey }) => {
   const config = moduleConfigs[configKey];
-  const { canEdit, isAdmin, loaded: permissionsLoaded } = usePermissions();
+  const { canAdd, canEdit, isAdmin, loaded: permissionsLoaded } = usePermissions();
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { recordsByModule, totalRecordsByModule, loading, error } =
@@ -210,16 +212,7 @@ const ModuleList = ({ configKey }) => {
 
   // Bulk Excel upload (task item 11) - only shown for modules whose config
   // opts in via bulkUploadFields (never Contract Master or Invoices).
-  const handleDownloadTemplate = () => {
-    const headerRow = config.bulkUploadFields.join(",");
-    const blob = new Blob([`${headerRow}\n`], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${config.moduleName}-template.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
+  const handleDownloadTemplate = () => downloadMasterTemplate(config);
 
   const handleBulkFileSelect = (e) => {
     setBulkUploadFile(e.target.files[0] || null);
@@ -236,7 +229,7 @@ const ModuleList = ({ configKey }) => {
         moduleName: config.moduleName,
         file: bulkUploadFile,
       });
-      setBulkUploadMessage({ type: "success", text: response.data.message });
+      setBulkUploadMessage(toBulkUploadMessage(response.data));
       loadRecords();
     } catch (err) {
       setBulkUploadMessage({
@@ -286,7 +279,7 @@ const ModuleList = ({ configKey }) => {
             ),
           }}
         />
-        {config.bulkUploadFields && (
+        {config.bulkUploadFields && permissionsLoaded && canAdd(config.moduleName) && (
           <Button
             variant="outlined"
             startIcon={<CloudUpload />}

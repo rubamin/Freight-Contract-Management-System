@@ -55,7 +55,7 @@ const vendorExcelFileFilter = (req, file, cb) => {
   const extension = path.extname(file.originalname).toLowerCase();
 
   if (!VENDOR_EXCEL_ALLOWED_EXTENSIONS.includes(extension)) {
-    return cb(new Error("Only Excel (.xlsx, .xls) and CSV files are allowed for vendor bulk upload."));
+    return cb(new Error("Only Excel (.xlsx, .xls) and CSV files are allowed for bulk upload."));
   }
 
   return cb(null, true);
@@ -75,6 +75,16 @@ upload.vendorExcel = multer({
 // instead of duplicating the filter/limits for every master.
 upload.moduleExcel = multer({
   storage,
+  fileFilter: vendorExcelFileFilter,
+  limits: {
+    fileSize: VENDOR_EXCEL_FILE_SIZE_LIMIT,
+  },
+}).single("file");
+
+// Admin set-up files (users, permissions, approvals) stay in memory: the
+// uploads folder is served publicly.
+upload.setupExcel = multer({
+  storage: multer.memoryStorage(),
   fileFilter: vendorExcelFileFilter,
   limits: {
     fileSize: VENDOR_EXCEL_FILE_SIZE_LIMIT,

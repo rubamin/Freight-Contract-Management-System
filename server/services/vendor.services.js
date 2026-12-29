@@ -325,14 +325,14 @@ const bulkUploadVendors = async (rawData, user = null) => {
       const row = rawData[index];
       try {
         if (!row.VendorName) {
-          throw new Error(`Row ${index + 1}: VendorName is required.`);
+          throw new Error("VendorName is required.");
         }
 
         let vendorCode = row.VendorCode ? String(row.VendorCode).trim() : `VEN-${Math.floor(1000 + Math.random() * 9000)}`;
 
         const existingVendor = await Vendor.findOne({ where: { VendorCode: vendorCode }, transaction });
         if (existingVendor) {
-          throw new Error(`Row ${index + 1}: VendorCode '${vendorCode}' already exists.`);
+          throw new Error(`VendorCode '${vendorCode}' already exists.`);
         }
 
         const newVendor = await Vendor.create({
@@ -369,12 +369,12 @@ const bulkUploadVendors = async (rawData, user = null) => {
 
         successCount++;
       } catch (rowError) {
-        errors.push({ row: index + 1, message: rowError.message });
+        errors.push({ row: index + 2, message: rowError.message }); // +2: header row + 1-index
       }
     }
 
     if (errors.length > 0 && successCount === 0) {
-      throw new Error(`Bulk upload failed: ${errors.map(e => e.message).join(" | ")}`);
+      throw new Error(`Bulk upload failed: ${errors.map(e => `Row ${e.row}: ${e.message}`).join(" | ")}`);
     }
 
     await transaction.commit();

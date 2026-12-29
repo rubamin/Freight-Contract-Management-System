@@ -1,7 +1,7 @@
 const express = require("express");
 const crudController = require("../controllers/crud.controller");
 const authMiddleware = require("../middleware/authMiddleware");
-const { requireAdmin } = require("../middleware/permissionMiddleware");
+const { requireAdmin, requireModulePermission } = require("../middleware/permissionMiddleware");
 const { holdForApproval } = require("../middleware/masterApprovalMiddleware");
 const { MASTER_ACTIONS, MASTER_REQUEST_OPERATIONS } = require("../constants/masterApproval");
 const upload = require("../middleware/uploadMiddelware");
@@ -36,6 +36,8 @@ const createModuleRouter = (registry, { approvalModuleKeys = [] } = {}) => {
   // for them via crud.controller's own guard.
   router.post(
     "/:module/bulk-upload",
+    // The module name in the URL is also its permission key.
+    (req, res, next) => requireModulePermission(req.params.module, "add")(req, res, next),
     upload.moduleExcel,
     holdForApproval(approvalModuleKeyOf, MASTER_ACTIONS.ADD, MASTER_REQUEST_OPERATIONS.BULK),
     crudController.bulkUpload

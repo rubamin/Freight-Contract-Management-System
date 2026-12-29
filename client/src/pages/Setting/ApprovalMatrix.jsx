@@ -27,6 +27,7 @@ import PageHeader from "../../components/common/PageHeader";
 import AppSnackbar from "../../components/common/AppSnackbar";
 import LoadingOverlay from "../../components/common/LoadingOverlay";
 import ApproverPicker from "../../components/masterApproval/ApproverPicker";
+import SetupImportButton from "../../components/common/SetupImportButton";
 import usePermissions from "../../hooks/usePermissions";
 import {
   getApprovalMatrix,
@@ -36,9 +37,11 @@ import {
   syncApprovalMatrixAccess,
 } from "../../services/approvalMatrixService";
 import { PROCESSING_MODE_OPTIONS, SECTION_LABELS, SECTION_ORDER } from "../../constants/approvalMatrix";
+import { SETUP_IMPORT_TYPES } from "../../constants/setupImport";
 import { INVOICE_TYPE_OPTIONS, getContractTypeLabel } from "../../constants/contractTypes";
 
 const TABS = { MATRIX: "matrix", ACCOUNTS: "accounts", SECTIONS: "sections" };
+const IMPORT_TYPES = [SETUP_IMPORT_TYPES.APPROVAL_MATRIX, SETUP_IMPORT_TYPES.PROFIT_CENTER_ACCOUNTS];
 const HEAD_SX = { fontWeight: 700, bgcolor: "#F1F5F9", whiteSpace: "nowrap" };
 const PICKER_CELL_SX = { minWidth: 230, verticalAlign: "top", pt: 1.5 };
 
@@ -195,6 +198,7 @@ export default function ApprovalMatrix() {
         title="Approval Matrix"
         subtitle="Who processes and approves freight bills - by Division and Section - and which Accounts user books each Profit Center."
         breadcrumbs={[{ label: "Dashboard", path: "/dashboard" }, { label: "Approval Matrix" }]}
+        actions={<SetupImportButton types={IMPORT_TYPES} onSaved={load} disabled={busy} />}
       />
 
       <RoutingSummary />

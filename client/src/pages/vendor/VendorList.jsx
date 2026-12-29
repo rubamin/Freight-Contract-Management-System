@@ -35,6 +35,7 @@ import EmptyState from "../../components/common/EmptyState";
 import FilterPanel from "../../components/common/FilterPanel";
 import CustomDataGrid from "../../components/common/CustomDataGrid";
 import BulkUploadModal from "../../components/common/BulkUploadModal";
+import { toBulkUploadMessage } from "../../utils/bulkUploadMessage";
 import { SERVER_ORIGIN } from "../../constants/appConfig";
 
 const VendorList = () => {
@@ -43,7 +44,7 @@ const VendorList = () => {
 
   const { vendors, loading, totalRecords } = useSelector((state) => state.vendor);
   const { token } = useSelector((state) => state.auth);
-  const { canEdit, loaded: permissionsLoaded } = usePermissions();
+  const { canAdd, canEdit, loaded: permissionsLoaded } = usePermissions();
 
   /* Live Search Configuration States */
   const [search, setSearch] = useState("");
@@ -189,12 +190,16 @@ const VendorList = () => {
       });
 
       if (response.data.success) {
-        setUploadMessage({ type: "success", text: response.data.message });
-        setTimeout(() => {
-          setUploadModalOpen(false);
-          setSelectedFile(null);
-          setUploadMessage(null);
-        }, 1500);
+        const result = toBulkUploadMessage(response.data);
+        setUploadMessage(result);
+        // Stays open when rows failed, so the reasons can be read.
+        if (result.type === "success") {
+          setTimeout(() => {
+            setUploadModalOpen(false);
+            setSelectedFile(null);
+            setUploadMessage(null);
+          }, 1500);
+        }
 
         dispatch(
           fetchVendors({
@@ -352,14 +357,16 @@ const VendorList = () => {
         }
         onFilter={() => setShowFilters((prev) => !prev)}
       >
-        <Button
-          variant="outlined"
-          startIcon={<CloudUpload />}
-          sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
-          onClick={() => setUploadModalOpen(true)}
-        >
-          Bulk Upload
-        </Button>
+        {permissionsLoaded && canAdd("vendors") && (
+          <Button
+            variant="outlined"
+            startIcon={<CloudUpload />}
+            sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+            onClick={() => setUploadModalOpen(true)}
+          >
+            Bulk Upload
+          </Button>
+        )}
       </SearchPanel>
       </Paper>
 

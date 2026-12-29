@@ -133,6 +133,11 @@ final check):
   My Approvals.
 - **Access control:** module and location permissions per user, and access
   requests that an Admin approves.
+- **Set-up bulk upload (Admin):** users, module permissions, location
+  access, hierarchy, approval matrix, accounts by profit center and master
+  approval. Each page downloads its current data as Excel; an uploaded file
+  is checked and its changes are listed before anything is saved. Records
+  are matched by e-mail and profit center code, never by database ID.
 - **Dashboard and Reports:** summary cards, charts and Excel report export.
 - **Notifications:** an in-app bell with sound, plus email notices.
 - **Admin tools:** Settings & Hierarchy, and Data Tools (Admin > Data
